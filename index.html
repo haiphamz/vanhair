@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vanhairr | Tool iOS ký và cài app trên iPhone</title>
+<meta name="description" content="vanhairr cung cấp tool iOS giúp ký và cài app trên iPhone, có hướng dẫn từng bước và hỗ trợ.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFF7F9;--card:#fff;--pink:#F9C9D6;--btn:#B83260;--ink:#3D2630}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{font:16px/1.6 "Be Vietnam Pro",sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3{font-family:"Baloo 2",sans-serif;line-height:1.25}
+h1{font-size:clamp(2rem,7vw,3.2rem)}
+h2{font-size:1.7rem;text-align:center;margin-bottom:20px}
+a{color:var(--btn)}
+header{position:sticky;top:8px;z-index:9;max-width:960px;margin:8px auto;width:calc(100% - 24px);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;background:var(--card);border:2px solid var(--pink);border-radius:99px}
+header a{text-decoration:none;font-weight:600}
+nav{display:flex;gap:14px;font-size:.9rem}
+section,footer{max-width:960px;margin:auto;padding:44px 16px}
+.hero{display:flex;flex-wrap:wrap;gap:32px;align-items:center}
+.hero>div:first-child{flex:1 1 300px}
+.btn{display:inline-block;margin-top:18px;padding:12px 26px;background:var(--btn);color:#fff;border-radius:99px;text-decoration:none;font-weight:600}
+.phone{margin:auto;width:220px;padding:36px 18px;border:8px solid var(--ink);border-radius:40px;background:var(--pink);display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.phone i{aspect-ratio:1;border-radius:12px;background:var(--card);display:grid;place-items:center;font-style:normal;font-size:1.4rem}
+.grid{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.card{flex:0 1 220px;background:var(--card);border:2px solid var(--pink);border-radius:22px;padding:18px;text-align:center}
+.card span{font-size:2rem}
+details{background:var(--card);border:2px solid var(--pink);border-radius:16px;margin-bottom:10px;padding:14px 16px}
+summary{cursor:pointer;font-weight:600}
+.cta{background:var(--pink);border-radius:28px;text-align:center}
+footer{text-align:center;font-size:.9rem}
+@media(max-width:480px){.card{flex-basis:calc(50% - 6px);padding:14px 10px}header b{display:none}}
+@media(max-width:320px){.card{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header>
+  <a href="#">🎀 <b>vanhairr</b></a>
+  <nav><a href="#tool">Tool</a><a href="#cach-dung">Hướng dẫn</a><a href="#faq">FAQ</a></nav>
+</header>
+
+<main>
+<section class="hero">
+  <div>
+    <h1>Tool iOS giúp ký và cài app trên iPhone</h1>
+    <p>Chọn tool hợp với máy của bạn, làm theo hướng dẫn từng bước.</p>
+    <a class="btn" href="#tool">Chọn tool</a>
+  </div>
+  <div class="phone" aria-hidden="true"><i>✍️</i><i>📦</i><i>📲</i><i>🔧</i><i>📁</i><i>💬</i></div>
+</section>
+
+<section id="tool">
+  <h2>Bạn cần làm gì hôm nay?</h2>
+  <div class="grid" id="list"></div>
+</section>
+
+<section id="cach-dung">
+  <h2>Cài trong 3 bước</h2>
+  <div class="grid">
+    <div class="card"><span>1️⃣</span><h3>Chọn tool</h3><p>Xem iOS hỗ trợ.</p></div>
+    <div class="card"><span>2️⃣</span><h3>Cài đặt</h3><p>Làm theo hướng dẫn.</p></div>
+    <div class="card"><span>3️⃣</span><h3>Mở và dùng</h3><p>Gặp lỗi thì nhắn hỗ trợ.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Vì sao yên tâm dùng vanhairr?</h2>
+  <div class="grid">
+    <div class="card"><span>🛡️</span><h3>Bảo hành</h3><p>[Điền chính sách]</p></div>
+    <div class="card"><span>⏰</span><h3>Hỗ trợ</h3><p>[Điền giờ hỗ trợ]</p></div>
+    <div class="card"><span>🔄</span><h3>Cập nhật</h3><p>[Điền ngày cập nhật]</p></div>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>Câu hỏi thường gặp</h2>
+  <details><summary>iOS nào dùng được?</summary><p>[Điền phiên bản hỗ trợ]</p></details>
+  <details><summary>Có cần jailbreak không?</summary><p>[Điền câu trả lời cho từng tool]</p></details>
+  <details><summary>Chứng chỉ bị thu hồi thì sao?</summary><p>Apple có thể thu hồi chứng chỉ. [Điền cách bạn hỗ trợ]</p></details>
+  <details><summary>Có hoàn tiền không?</summary><p>[Điền chính sách hoàn tiền]</p></details>
+</section>
+
+<section class="cta">
+  <h2>Chọn tool hợp với iPhone của bạn</h2>
+  <a class="btn" href="#tool">Xem tool</a>
+</section>
+</main>
+
+<footer>
+  <p>© vanhairr. Liên hệ: [Zalo / Telegram]</p>
+</footer>
+
+<script>
+// Sửa danh sách này để thêm/bớt tool, lưới tự canh giữa
+const tools = [
+  {icon:"✍️", name:"Ký IPA", desc:"Ký file IPA của bạn", link:"#"},
+  {icon:"📲", name:"Cài app", desc:"Cài app lên iPhone", link:"#"},
+  {icon:"🔧", name:"Tool 3", desc:"[Mô tả]", link:"#"},
+  {icon:"📁", name:"Tool 4", desc:"[Mô tả]", link:"#"},
+  {icon:"💬", name:"Tool 5", desc:"[Mô tả]", link:"#"}
+];
+document.getElementById("list").innerHTML = tools.map(t =>
+  `<div class="card"><span>${t.icon}</span><h3>${t.name}</h3><p>${t.desc}</p><a href="${t.link}">Xem chi tiết</a></div>`
+).join("");
+</script>
+</body>
+</html>
