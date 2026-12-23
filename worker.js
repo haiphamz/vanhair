@@ -156,10 +156,11 @@ export function getProviderConfig(env) {
   const sandbox = env.API_ENV === "sandbox";
   const baseUrl = (env.PROVIDER_BASE_URL || "https://chungchi.store").replace(/\/+$/, "");
   const apiRoot = `${baseUrl}/api/${sandbox ? "sandbox/v1" : "v1"}`;
+  const liveKey = env.LIVE_API_KEY || env.API_KEY || "";
   const headers = {
     "Accept": "application/json",
     "Accept-Language": env.ACCEPT_LANGUAGE || "vi",
-    "Authorization": "Bearer " + (sandbox ? env.SANDBOX_BEARER : env.API_KEY)
+    "Authorization": "Bearer " + (sandbox ? env.SANDBOX_BEARER : liveKey)
   };
   if (sandbox && env.SANDBOX_TOKEN) {
     headers["X-Sandbox-Token"] = env.SANDBOX_TOKEN;

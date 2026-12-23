@@ -3,7 +3,7 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 
 [vars]
-API_ENV = "sandbox"
+API_ENV = "live"
 CORS_ORIGIN = "*"
 BANK_BIN = "970422"
 BANK_ACCOUNT = ""
