@@ -1,0 +1,441 @@
+// Cấu hình API URL: nếu chạy chung domain với Worker thì để "", nếu host riêng (GitHub Pages) thì trỏ tới Worker URL
+window.VANHAIRR_API_BASE = window.VANHAIRR_API_BASE ?? (
+  location.hostname.includes("workers.dev") ? "" : "https://vanhairr.haigoodboy23082006.workers.dev"
+);
+
+const API_BASE = window.VANHAIRR_API_BASE;
+const state = {
+  config: null,
+  plans: [],
+  activeDeviceFilter: "all",
+  pollingTimer: null
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatVnd(amount) {
+  return new Intl.NumberFormat("vi-VN").format(Number(amount || 0)) + " đ";
+}
+
+function statusLabel(status) {
+  const map = {
+    pending_payment: ["Chờ thanh toán", "status-pending"],
+    paid: ["Đã thanh toán", "status-paid"],
+    awaiting_payment: ["Chờ thanh toán", "status-pending"],
+    submitting_to_provider: ["Đang gửi hệ thống", "status-pending"],
+    provider_sync_pending: ["Đang xử lý đồng bộ", "status-pending"],
+    pending: ["Đang chờ duyệt", "status-pending"],
+    processing: ["Đang tạo chứng chỉ", "status-pending"],
+    completed: ["Hoàn tất", "status-completed"],
+    failed: ["Thất bại", "status-failed"],
+    cancelled: ["Đã huỷ", "status-cancelled"]
+  };
+  const [text, cls] = map[status] || [status, "status-pending"];
+  return `<span class="status-badge ${cls}">${escapeHtml(text)}</span>`;
+}
+
+async function apiFetch(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      "Accept": "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json?.error?.message || `Lỗi HTTP ${res.status}`);
+  }
+  return json.data;
+}
+
+// -------------------- Navigation --------------------
+
+function switchView(viewName) {
+  $$(".view-section").forEach(el => el.classList.remove("active"));
+  const target = $(`#view-${viewName}`);
+  if (target) target.classList.add("active");
+
+  $$(".nav-link[data-nav]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.nav === viewName && !btn.classList.contains("nav-cta"));
+  });
+
+  $("#nav-links").classList.remove("open");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (location.hash !== `#${viewName}`) {
+    history.replaceState(null, "", `#${viewName}`);
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const navBtn = e.target.closest("[data-nav]");
+  if (navBtn) {
+    e.preventDefault();
+    switchView(navBtn.dataset.nav);
+  }
+});
+
+$("#mobile-menu-btn").addEventListener("click", () => {
+  $("#nav-links").classList.toggle("open");
+});
+
+$("#udid-help-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  switchView("support");
+});
+
+// -------------------- Render Plans --------------------
+
+function renderPlanCard(plan) {
+  const devicesHtml = (plan.supported_devices || ["iphone"]).map(d =>
+    `<span class="device-tag">${escapeHtml(d)}</span>`
+  ).join("");
+
+  return `
+    <div class="card plan-card ${plan.is_featured ? "featured" : ""}">
+      ${plan.is_featured ? `<span class="plan-badge">Phổ biến</span>` : ""}
+      <div>
+        <div class="device-tags">${devicesHtml}</div>
+        <h3>${escapeHtml(plan.title)}</h3>
+        <div class="plan-price">${formatVnd(plan.sell_price)}</div>
+        <ul class="plan-meta">
+          <li>⏱️ <span><strong>Thời gian nhận:</strong> ${escapeHtml(plan.receive_time || "Theo hệ thống")}</span></li>
+          <li>📅 <span><strong>Thời hạn:</strong> ${escapeHtml(plan.validity || "1 năm")}</span></li>
+          <li>🛡️ <span><strong>Bảo hành:</strong> ${escapeHtml(plan.warranty || "Theo chính sách gói")}</span></li>
+        </ul>
+      </div>
+      <div class="plan-actions">
+        <button class="btn btn-secondary btn-sm" onclick="openPlanModal(${plan.id})">Chi tiết</button>
+        <button class="btn btn-primary btn-sm" onclick="selectPlanAndOrder(${plan.id})">Đặt hàng</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlans() {
+  const featured = state.plans.filter(p => p.is_featured).slice(0, 3);
+  const homeList = featured.length ? featured : state.plans.slice(0, 3);
+  $("#featured-plans-grid").innerHTML = homeList.length
+    ? homeList.map(renderPlanCard).join("")
+    : `<div class="card"><p>Chưa có gói chứng chỉ nào được mở bán.</p></div>`;
+
+  const filtered = state.activeDeviceFilter === "all"
+    ? state.plans
+    : state.plans.filter(p => (p.supported_devices || []).includes(state.activeDeviceFilter));
+
+  $("#all-plans-grid").innerHTML = filtered.length
+    ? filtered.map(renderPlanCard).join("")
+    : `<div class="card"><p>Không có gói nào phù hợp với thiết bị đã chọn.</p></div>`;
+
+  const select = $("#order-plan");
+  const prevVal = select.value;
+  select.innerHTML = state.plans.length
+    ? state.plans.map(p => `<option value="${p.id}">${escapeHtml(p.title)} — ${formatVnd(p.sell_price)}</option>`).join("")
+    : `<option value="">Chưa có gói khả dụng</option>`;
+  if (prevVal && state.plans.some(p => String(p.id) === prevVal)) {
+    select.value = prevVal;
+  }
+  syncDeviceOptionsForSelectedPlan();
+}
+
+function syncDeviceOptionsForSelectedPlan() {
+  const planId = Number($("#order-plan").value);
+  const plan = state.plans.find(p => p.id === planId);
+  const deviceSelect = $("#order-device");
+  const udidGroup = $("#udid-group");
+  if (!plan) return;
+
+  const supported = plan.supported_devices || ["iphone", "ipad"];
+  const labels = { iphone: "iPhone", ipad: "iPad", appletv: "Apple TV" };
+  deviceSelect.innerHTML = supported.map(d => `<option value="${d}">${labels[d] || d}</option>`).join("");
+  udidGroup.style.display = plan.requires_udid ? "block" : "none";
+}
+
+$("#order-plan").addEventListener("change", syncDeviceOptionsForSelectedPlan);
+
+window.openPlanModal = (planId) => {
+  const plan = state.plans.find(p => p.id === planId);
+  if (!plan) return;
+  $("#modal-plan-title").textContent = plan.title;
+  $("#modal-plan-body").innerHTML = `
+    <div class="plan-price">${formatVnd(plan.sell_price)}</div>
+    <p style="margin-bottom:14px;color:var(--text-muted);">${escapeHtml(plan.description || "Gói chứng chỉ Apple đăng ký theo UDID thiết bị.")}</p>
+    <ul class="plan-meta">
+      <li>📱 <span><strong>Thiết bị hỗ trợ:</strong> ${(plan.supported_devices || []).join(", ").toUpperCase()}</span></li>
+      <li>⏱️ <span><strong>Thời gian nhận:</strong> ${escapeHtml(plan.receive_time || "Theo hệ thống")}</span></li>
+      <li>📅 <span><strong>Thời hạn:</strong> ${escapeHtml(plan.validity || "1 năm")}</span></li>
+      <li>🛡️ <span><strong>Bảo hành:</strong> ${escapeHtml(plan.warranty || "Theo chính sách")}</span></li>
+      ${plan.conditions ? `<li>📋 <span><strong>Điều kiện sử dụng:</strong> ${escapeHtml(plan.conditions)}</span></li>` : ""}
+    </ul>
+    <button class="btn btn-primary" style="width:100%;" onclick="closePlanModal();selectPlanAndOrder(${plan.id});">Đặt gói này ngay</button>
+  `;
+  $("#plan-modal").classList.add("open");
+};
+
+window.closePlanModal = () => {
+  $("#plan-modal").classList.remove("open");
+};
+
+$("#modal-close-btn").addEventListener("click", window.closePlanModal);
+$("#plan-modal").addEventListener("click", (e) => {
+  if (e.target === $("#plan-modal")) window.closePlanModal();
+});
+
+window.selectPlanAndOrder = (planId) => {
+  $("#order-plan").value = String(planId);
+  syncDeviceOptionsForSelectedPlan();
+  switchView("order");
+};
+
+$$("#device-filters .filter-pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $$("#device-filters .filter-pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.activeDeviceFilter = btn.dataset.device;
+    renderPlans();
+  });
+});
+
+// -------------------- Order Creation & Tracking --------------------
+
+$("#order-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = $("#order-form-alert");
+  const btn = $("#order-submit-btn");
+  alertBox.innerHTML = "";
+  btn.disabled = true;
+  btn.textContent = "Đang tạo đơn...";
+
+  try {
+    const payload = {
+      plan_id: Number($("#order-plan").value),
+      device: $("#order-device").value,
+      udid: $("#order-udid").value.trim().toUpperCase(),
+      contact_name: $("#order-name").value.trim(),
+      contact_channel: $("#order-channel").value,
+      contact_value: $("#order-contact").value.trim()
+    };
+
+    const data = await apiFetch("/api/public/orders", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+
+    $("#lookup-code").value = data.order.order_code;
+    renderOrderStatus(data.order, data.payment);
+    startPaymentPolling(data.order.order_code);
+    alertBox.innerHTML = `<div class="alert alert-success">Tạo đơn thành công! Mã đơn của bạn là <strong>${escapeHtml(data.order.order_code)}</strong>.</div>`;
+  } catch (err) {
+    alertBox.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tạo đơn & Lấy mã thanh toán";
+  }
+});
+
+$("#lookup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("#lookup-code").value.trim().toUpperCase();
+  if (!code) return;
+  await fetchAndRenderOrder(code, true);
+});
+
+async function fetchAndRenderOrder(orderCode, refresh = false) {
+  const panel = $("#order-status-panel");
+  panel.innerHTML = `<div class="alert alert-info">Đang tải thông tin đơn <strong>${escapeHtml(orderCode)}</strong>...</div>`;
+  try {
+    const data = await apiFetch(`/api/public/orders/${encodeURIComponent(orderCode)}${refresh ? "?refresh=1" : ""}`);
+    renderOrderStatus(data.order, data.payment);
+    if (data.order.payment_status === "pending_payment") {
+      startPaymentPolling(orderCode);
+    } else {
+      stopPaymentPolling();
+    }
+  } catch (err) {
+    stopPaymentPolling();
+    panel.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function startPaymentPolling(orderCode) {
+  stopPaymentPolling();
+  state.pollingTimer = setInterval(async () => {
+    try {
+      const data = await apiFetch(`/api/public/orders/${encodeURIComponent(orderCode)}`);
+      if (data.order.payment_status !== "pending_payment") {
+        stopPaymentPolling();
+        renderOrderStatus(data.order, data.payment);
+      }
+    } catch {
+      // ignore transient polling error
+    }
+  }, 5000);
+}
+
+function stopPaymentPolling() {
+  if (state.pollingTimer) {
+    clearInterval(state.pollingTimer);
+    state.pollingTimer = null;
+  }
+}
+
+function renderOrderStatus(order, payment) {
+  const panel = $("#order-status-panel");
+  let paymentHtml = "";
+
+  if (order.payment_status === "pending_payment" && payment) {
+    paymentHtml = `
+      <div class="qr-box">
+        <p style="font-weight:700;color:var(--primary);margin-bottom:8px;">Quét mã VietQR để thanh toán</p>
+        ${payment.qr_url ? `<img src="${escapeHtml(payment.qr_url)}" alt="Mã QR thanh toán">` : `<p class="alert alert-warning">Chưa cấu hình số tài khoản ngân hàng.</p>`}
+        <div style="text-align:left;background:#fff;padding:12px;border-radius:12px;font-size:0.9rem;">
+          <div><strong>Ngân hàng (BIN):</strong> ${escapeHtml(payment.bank_bin)}</div>
+          <div><strong>Số tài khoản:</strong> ${escapeHtml(payment.bank_account)} (${escapeHtml(payment.bank_account_name)})</div>
+          <div><strong>Số tiền:</strong> <span style="color:var(--primary);font-weight:700;">${formatVnd(payment.amount)}</span></div>
+          <div><strong>Nội dung CK:</strong> <code style="font-weight:700;font-size:1rem;">${escapeHtml(payment.transfer_content)}</code></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" style="margin-top:12px;" onclick="fetchAndRenderOrder('${escapeHtml(order.order_code)}', true)">
+          Tôi đã chuyển khoản — Kiểm tra ngay
+        </button>
+      </div>
+    `;
+  }
+
+  let certHtml = "";
+  if (order.fulfillment_status === "completed") {
+    certHtml = `
+      <div class="alert alert-success" style="margin-top:14px;">
+        <strong>🎉 Chứng chỉ đã sẵn sàng!</strong><br>
+        ${order.p12_password ? `Mật khẩu P12: <code>${escapeHtml(order.p12_password)}</code><br>` : ""}
+        ${order.download_url ? `<a href="${escapeHtml(order.download_url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="margin-top:10px;">⬇️ Tải chứng chỉ (.zip)</a>` : ""}
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+        <button class="btn btn-secondary btn-sm" onclick="checkOrderCert('${escapeHtml(order.order_code)}')">Kiểm tra tình trạng chứng chỉ</button>
+        <button class="btn btn-secondary btn-sm" onclick="requestOrderWarranty('${escapeHtml(order.order_code)}')">Yêu cầu bảo hành</button>
+      </div>
+      <div id="cert-action-result" style="margin-top:12px;"></div>
+    `;
+  }
+
+  panel.innerHTML = `
+    <div style="border:1.5px solid var(--pink-pastel);border-radius:16px;padding:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:1.1rem;">Đơn #${escapeHtml(order.order_code)}</strong>
+        <div>${statusLabel(order.payment_status)} ${statusLabel(order.fulfillment_status)}</div>
+      </div>
+      <div style="font-size:0.92rem;color:var(--text-muted);display:grid;gap:4px;">
+        <div><strong>Gói:</strong> ${escapeHtml(order.plan_title)} (${formatVnd(order.sell_price)})</div>
+        <div><strong>Thiết bị:</strong> ${escapeHtml(order.device.toUpperCase())} — <strong>UDID:</strong> <code>${escapeHtml(order.udid)}</code></div>
+      </div>
+      ${paymentHtml}
+      ${certHtml}
+      <div style="margin-top:12px;text-align:right;">
+        <button class="btn btn-secondary btn-sm" onclick="fetchAndRenderOrder('${escapeHtml(order.order_code)}', true)">🔄 Cập nhật trạng thái</button>
+      </div>
+    </div>
+  `;
+}
+
+window.fetchAndRenderOrder = fetchAndRenderOrder;
+
+window.checkOrderCert = async (orderCode) => {
+  const box = $("#cert-action-result");
+  box.innerHTML = `<div class="alert alert-info">Đang kiểm tra chứng chỉ với Apple...</div>`;
+  try {
+    const data = await apiFetch(`/api/public/orders/${encodeURIComponent(orderCode)}/checkcert`, { method: "POST" });
+    const c = data.certificate || {};
+    box.innerHTML = `<div class="alert ${c.valid ? "alert-success" : "alert-warning"}">
+      <strong>${escapeHtml(c.message || c.status || "Kết quả kiểm tra")}</strong><br>
+      OCSP: ${escapeHtml(c.ocsp_status || "N/A")} | Thu hồi: ${c.revoked ? "Có" : "Không"} | Hết hạn: ${c.expired ? "Có" : "Không"}
+    </div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+};
+
+window.requestOrderWarranty = async (orderCode) => {
+  if (!confirm("Bạn xác nhận chứng chỉ đã bị thu hồi và muốn gửi yêu cầu bảo hành?")) return;
+  const box = $("#cert-action-result");
+  box.innerHTML = `<div class="alert alert-info">Đang gửi yêu cầu bảo hành...</div>`;
+  try {
+    const data = await apiFetch(`/api/public/orders/${encodeURIComponent(orderCode)}/warranty`, { method: "POST" });
+    box.innerHTML = `<div class="alert alert-success">${escapeHtml(data.message)}</div>`;
+    await fetchAndRenderOrder(orderCode, false);
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+};
+
+// -------------------- Config, Reviews & FAQs --------------------
+
+async function initApp() {
+  const hashView = location.hash.replace("#", "");
+  if (["home", "products", "order", "support"].includes(hashView)) {
+    switchView(hashView);
+  }
+
+  try {
+    const [cfg, plansData] = await Promise.all([
+      apiFetch("/api/public/config"),
+      apiFetch("/api/public/plans")
+    ]);
+
+    state.config = cfg;
+    state.plans = plansData.plans || [];
+
+    if (cfg.shop_name) $("#brand-name").textContent = cfg.shop_name;
+    if (cfg.hero_title) $("#hero-title").textContent = cfg.hero_title;
+    if (cfg.hero_subtitle) $("#hero-subtitle").textContent = cfg.hero_subtitle;
+    if (cfg.support_hours) $("#support-hours-text").textContent = cfg.support_hours;
+    if (cfg.warranty_policy) $("#support-warranty-policy").textContent = cfg.warranty_policy;
+    if (cfg.refund_policy) $("#support-refund-policy").textContent = cfg.refund_policy;
+
+    if (cfg.contact_zalo) {
+      $("#support-zalo-btn").href = cfg.contact_zalo;
+      $("#footer-zalo").href = cfg.contact_zalo;
+    }
+    if (cfg.contact_telegram) {
+      $("#support-tele-btn").href = cfg.contact_telegram;
+      $("#footer-tele").href = cfg.contact_telegram;
+    }
+
+    // FAQs
+    const faqs = Array.isArray(cfg.faqs) ? cfg.faqs : [];
+    $("#home-faq-list").innerHTML = faqs.map(f => `
+      <details class="faq-item">
+        <summary>${escapeHtml(f.q)}</summary>
+        <p>${escapeHtml(f.a)}</p>
+      </details>
+    `).join("");
+
+    // Real reviews ONLY: hidden if empty
+    const reviews = Array.isArray(cfg.reviews) ? cfg.reviews : [];
+    if (reviews.length > 0) {
+      $("#reviews-section").style.display = "block";
+      $("#reviews-grid").innerHTML = reviews.map(r => `
+        <div class="card">
+          <div style="color:#E67E22;margin-bottom:6px;">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</div>
+          <p style="margin-bottom:10px;">"${escapeHtml(r.content)}"</p>
+          <strong style="font-size:0.9rem;">— ${escapeHtml(r.customer_name)}</strong>
+        </div>
+      `).join("");
+    }
+
+    renderPlans();
+  } catch (err) {
+    $("#featured-plans-grid").innerHTML = `<div class="card"><p>Không thể kết nối máy chủ: ${escapeHtml(err.message)}</p></div>`;
+    $("#all-plans-grid").innerHTML = `<div class="card"><p>Không thể tải gói chứng chỉ.</p></div>`;
+  }
+}
+
+initApp();

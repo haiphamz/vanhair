@@ -1,0 +1,15 @@
+name = "vanhairr"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+API_ENV = "sandbox"
+CORS_ORIGIN = "*"
+BANK_BIN = "970422"
+BANK_ACCOUNT = ""
+BANK_ACCOUNT_NAME = "VANHAIRR"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vanhairr-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vanhairr | Trang quản trị</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <style>
+    .admin-wrap { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
+    .login-card { max-width: 420px; margin: 80px auto; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+    .tab-btn { padding: 10px 18px; border-radius: 999px; border: 2px solid var(--pink-pastel); background: #fff; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .table-wrap { overflow-x: auto; background: #fff; border: 2px solid var(--pink-pastel); border-radius: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--pink-light); vertical-align: middle; }
+    th { background: var(--pink-light); font-weight: 700; white-space: nowrap; }
+    .stat-num { font-family: "Baloo 2", sans-serif; font-size: 1.8rem; color: var(--primary); font-weight: 700; }
+    .mini-input { padding: 6px 10px; border: 1.5px solid var(--pink-pastel); border-radius: 8px; width: 120px; }
+  </style>
+</head>
+<body>
+
+<div id="login-screen" class="admin-wrap">
+  <div class="card login-card">
+    <h2 style="text-align:center;margin-bottom:8px;">🎀 vanhairr Admin</h2>
+    <p style="text-align:center;margin-bottom:20px;">Đăng nhập để quản lý đơn hàng, sản phẩm và cấu hình.</p>
+    <form id="admin-login-form">
+      <div class="form-group">
+        <label class="form-label" for="admin-password">Mật khẩu quản trị</label>
+        <input class="form-control" id="admin-password" type="password" placeholder="Nhập mật khẩu..." required>
+      </div>
+      <div id="login-alert"></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;" id="login-btn">Đăng nhập</button>
+    </form>
+  </div>
+</div>
+
+<div id="dashboard-screen" class="admin-wrap" style="display:none;">
+  <header class="site-header" style="position:static;margin:0 0 24px;width:100%;">
+    <div class="logo"><span class="logo-badge">🎀</span><span>vanhairr Admin</span></div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span id="env-badge" class="status-badge status-pending">ENV</span>
+      <a href="index.html" class="btn btn-secondary btn-sm">Xem website</a>
+      <button class="btn btn-primary btn-sm" id="logout-btn">Đăng xuất</button>
+    </div>
+  </header>
+
+  <div class="tabs" id="admin-tabs">
+    <button class="tab-btn active" data-tab="overview">Tổng quan</button>
+    <button class="tab-btn" data-tab="orders">Đơn hàng</button>
+    <button class="tab-btn" data-tab="plans">Sản phẩm & Giá</button>
+    <button class="tab-btn" data-tab="customers">Khách hàng</button>
+    <button class="tab-btn" data-tab="reviews">Đánh giá</button>
+    <button class="tab-btn" data-tab="settings">Cấu hình & Webhook</button>
+  </div>
+
+  <!-- TỔNG QUAN -->
+  <section id="tab-overview" class="tab-panel active">
+    <div class="grid-4" style="margin-bottom:24px;">
+      <div class="card"><div>Doanh thu đã thu</div><div class="stat-num" id="stat-revenue">0 đ</div></div>
+      <div class="card"><div>Tổng đơn hàng</div><div class="stat-num" id="stat-total-orders">0</div></div>
+      <div class="card"><div>Đơn hoàn tất</div><div class="stat-num" id="stat-completed">0</div></div>
+      <div class="card"><div>Số dư ví NCC</div><div class="stat-num" id="stat-balance">--</div></div>
+    </div>
+    <div id="overview-alert"></div>
+  </section>
+
+  <!-- ĐƠN HÀNG -->
+  <section id="tab-orders" class="tab-panel">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+      <input class="form-control" id="order-search" placeholder="Tìm mã đơn, UDID, SĐT..." style="max-width:280px;">
+      <select class="form-control" id="order-filter" style="max-width:220px;">
+        <option value="">Tất cả trạng thái</option>
+        <option value="pending_payment">Chờ thanh toán</option>
+        <option value="paid">Đã thanh toán</option>
+        <option value="provider_sync_pending">Cần đồng bộ NCC</option>
+        <option value="pending">Đang chờ duyệt</option>
+        <option value="processing">Đang xử lý</option>
+        <option value="completed">Hoàn tất</option>
+      </select>
+      <button class="btn btn-primary btn-sm" id="reload-orders-btn">Tải lại</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã đơn</th>
+            <th>Gói & Thiết bị</th>
+            <th>UDID</th>
+            <th>Khách hàng</th>
+            <th>Giá bán</th>
+            <th>Thanh toán</th>
+            <th>Xử lý NCC</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="orders-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SẢN PHẨM -->
+  <section id="tab-plans" class="tab-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+      <p>Đồng bộ gói từ <code>chungchi.store</code>, sau đó cấu hình giá bán VNĐ và bật hiển thị.</p>
+      <button class="btn btn-primary btn-sm" id="sync-plans-btn">🔄 Đồng bộ gói từ NCC</button>
+    </div>
+    <div id="plans-alert"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID NCC</th>
+            <th>Tên gói</th>
+            <th>Giá nhập (NCC)</th>
+            <th>Giá bán (VNĐ)</th>
+            <th>Thiết bị</th>
+            <th>Nổi bật</th>
+            <th>Mở bán</th>
+            <th>Lưu</th>
+          </tr>
+        </thead>
+        <tbody id="plans-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- KHÁCH HÀNG -->
+  <section id="tab-customers" class="tab-panel">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tên</th>
+            <th>Kênh</th>
+            <th>Liên hệ</th>
+            <th>Số đơn</th>
+            <th>Tổng chi tiêu</th>
+          </tr>
+        </thead>
+        <tbody id="customers-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ĐÁNH GIÁ -->
+  <section id="tab-reviews" class="tab-panel">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã đơn</th>
+            <th>Khách hàng</th>
+            <th>Sao</th>
+            <th>Nội dung</th>
+            <th>Hiển thị</th>
+          </tr>
+        </thead>
+        <tbody id="reviews-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- CẤU HÌNH -->
+  <section id="tab-settings" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h3>Cấu hình nội dung website</h3>
+        <form id="settings-form" style="margin-top:14px;">
+          <div class="form-group">
+            <label class="form-label">Tiêu đề Hero</label>
+            <input class="form-control" id="set-hero-title">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mô tả Hero</label>
+            <textarea class="form-control" id="set-hero-subtitle" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Link Zalo</label>
+            <input class="form-control" id="set-zalo">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Link Telegram</label>
+            <input class="form-control" id="set-tele">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Giờ hỗ trợ</label>
+            <input class="form-control" id="set-hours">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chính sách bảo hành</label>
+            <textarea class="form-control" id="set-warranty" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chính sách hoàn tiền</label>
+            <textarea class="form-control" id="set-refund" rows="2"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu cấu hình</button>
+        </form>
+        <div id="settings-alert" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Cấu hình Webhook nhà cung cấp</h3>
+        <p style="margin:8px 0 16px;">Đăng ký URL Worker nhận thông báo tự động khi chứng chỉ hoàn tất từ <code>chungchi.store</code>.</p>
+        <div class="form-group">
+          <label class="form-label">Webhook URL</label>
+          <input class="form-control" id="webhook-url-input" placeholder="https://vanhairr.xxx.workers.dev/api/webhooks/provider">
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="reg-webhook-btn">Đăng ký / Cập nhật Webhook</button>
+          <button class="btn btn-secondary btn-sm" id="del-webhook-btn">Xoá Webhook</button>
+        </div>
+        <div id="webhook-alert" style="margin-top:14px;"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="assets/js/admin.js"></script>
+</body>
+</html>
