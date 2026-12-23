@@ -28,8 +28,11 @@
 
 <div id="login-screen" class="admin-wrap">
   <div class="card login-card">
-    <h2 style="text-align:center;margin-bottom:8px;">🎀 vanhairr Admin</h2>
-    <p style="text-align:center;margin-bottom:20px;">Đăng nhập để quản lý đơn hàng, sản phẩm và cấu hình.</p>
+    <div style="display:flex;justify-content:center;margin-bottom:12px;">
+      <span class="logo-badge" style="width:56px;height:56px;"><img src="assets/img/anime-mascot.jpg" alt="vanhairr" class="anime-avatar"></span>
+    </div>
+    <h2 style="text-align:center;margin-bottom:8px;">vanhairr Admin</h2>
+    <p style="text-align:center;margin-bottom:20px;">Đăng nhập để quản lý đơn hàng, sản phẩm, file và ngân hàng.</p>
     <form id="admin-login-form">
       <div class="form-group">
         <label class="form-label" for="admin-password">Mật khẩu quản trị</label>
@@ -43,7 +46,10 @@
 
 <div id="dashboard-screen" class="admin-wrap" style="display:none;">
   <header class="site-header" style="position:static;margin:0 0 24px;width:100%;">
-    <div class="logo"><span class="logo-badge">🎀</span><span>vanhairr Admin</span></div>
+    <div class="logo">
+      <span class="logo-badge"><img src="assets/img/anime-mascot.jpg" alt="vanhairr" class="anime-avatar"></span>
+      <span>vanhairr Admin</span>
+    </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <span id="env-badge" class="status-badge status-pending">ENV</span>
       <a href="index.html" class="btn btn-secondary btn-sm">Xem website</a>
@@ -55,9 +61,10 @@
     <button class="tab-btn active" data-tab="overview">Tổng quan</button>
     <button class="tab-btn" data-tab="orders">Đơn hàng</button>
     <button class="tab-btn" data-tab="plans">Sản phẩm & Giá</button>
+    <button class="tab-btn" data-tab="files">Quản lý Tải file</button>
     <button class="tab-btn" data-tab="customers">Khách hàng</button>
     <button class="tab-btn" data-tab="reviews">Đánh giá</button>
-    <button class="tab-btn" data-tab="settings">Cấu hình & Webhook</button>
+    <button class="tab-btn" data-tab="settings">Cấu hình, Bank & Google</button>
   </div>
 
   <!-- TỔNG QUAN -->
@@ -131,6 +138,63 @@
     </div>
   </section>
 
+  <!-- QUẢN LÝ TẢI FILE -->
+  <section id="tab-files" class="tab-panel">
+    <div class="grid-2" style="margin-bottom:24px;">
+      <div class="card">
+        <h3>➕ Thêm link tải file mới</h3>
+        <form id="add-file-form" style="margin-top:14px;">
+          <div class="form-group">
+            <label class="form-label">Tên file / Tool *</label>
+            <input class="form-control" id="file-title" placeholder="VD: ESign iOS Ký IPA" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Link tải trực tiếp (URL) *</label>
+            <input class="form-control" id="file-url" type="url" placeholder="https://..." required>
+          </div>
+          <div class="grid-3" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Phân loại</label>
+              <input class="form-control" id="file-category" value="IPA / Tool">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phiên bản</label>
+              <input class="form-control" id="file-version" placeholder="5.0.2">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Dung lượng</label>
+              <input class="form-control" id="file-size" placeholder="12 MB">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mô tả ngắn</label>
+            <textarea class="form-control" id="file-desc" rows="2" placeholder="Hướng dẫn hoặc ghi chú ngắn..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Thêm vào mục Tải file</button>
+        </form>
+        <div id="files-alert" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>📁 Danh sách file đang chia sẻ</h3>
+        <p style="margin-bottom:12px;">Các file bật hiển thị sẽ xuất hiện ngay trong mục <strong>Tải file</strong> trên website.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tên file</th>
+                <th>Loại / Phiên bản</th>
+                <th>Hiển thị</th>
+                <th>Xoá</th>
+              </tr>
+            </thead>
+            <tbody id="files-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- KHÁCH HÀNG -->
   <section id="tab-customers" class="tab-panel">
     <div class="table-wrap">
@@ -167,12 +231,44 @@
     </div>
   </section>
 
-  <!-- CẤU HÌNH -->
+  <!-- CẤU HÌNH, BANK & GOOGLE -->
   <section id="tab-settings" class="tab-panel">
     <div class="grid-2">
       <div class="card">
-        <h3>Cấu hình nội dung website</h3>
+        <h3>🏦 Tài khoản ngân hàng nhận tiền (VietQR) & Google</h3>
         <form id="settings-form" style="margin-top:14px;">
+          <div class="form-group">
+            <label class="form-label">Ngân hàng nhận tiền (VietQR BIN)</label>
+            <select class="form-control" id="set-bank-bin">
+              <option value="970422">MB Bank (970422)</option>
+              <option value="970436">Vietcombank (970436)</option>
+              <option value="970407">Techcombank (970407)</option>
+              <option value="970416">ACB (970416)</option>
+              <option value="970415">VietinBank (970415)</option>
+              <option value="970418">BIDV (970418)</option>
+              <option value="970423">TPBank (970423)</option>
+              <option value="970432">VPBank (970432)</option>
+              <option value="970405">Agribank (970405)</option>
+            </select>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Số tài khoản</label>
+              <input class="form-control" id="set-bank-account" placeholder="VD: 0123456789">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tên chủ tài khoản</label>
+              <input class="form-control" id="set-bank-name" placeholder="VD: PHAM VAN HAI">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Google OAuth Client ID (Đăng nhập Google)</label>
+            <input class="form-control" id="set-google-client-id" placeholder="123456789-xxx.apps.googleusercontent.com">
+            <p class="form-hint">Lấy từ Google Cloud Console -> Credentials -> OAuth 2.0 Client IDs.</p>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--pink-pastel);margin:16px 0;">
           <div class="form-group">
             <label class="form-label">Tiêu đề Hero</label>
             <input class="form-control" id="set-hero-title">
@@ -181,13 +277,15 @@
             <label class="form-label">Mô tả Hero</label>
             <textarea class="form-control" id="set-hero-subtitle" rows="2"></textarea>
           </div>
-          <div class="form-group">
-            <label class="form-label">Link Zalo</label>
-            <input class="form-control" id="set-zalo">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Link Telegram</label>
-            <input class="form-control" id="set-tele">
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Link Zalo</label>
+              <input class="form-control" id="set-zalo">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Link Telegram</label>
+              <input class="form-control" id="set-tele">
+            </div>
           </div>
           <div class="form-group">
             <label class="form-label">Giờ hỗ trợ</label>
@@ -201,14 +299,14 @@
             <label class="form-label">Chính sách hoàn tiền</label>
             <textarea class="form-control" id="set-refund" rows="2"></textarea>
           </div>
-          <button type="submit" class="btn btn-primary btn-sm">Lưu cấu hình</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu tất cả cấu hình</button>
         </form>
         <div id="settings-alert" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
-        <h3>Cấu hình Webhook nhà cung cấp</h3>
-        <p style="margin:8px 0 16px;">Đăng ký URL Worker nhận thông báo tự động khi chứng chỉ hoàn tất từ <code>chungchi.store</code>.</p>
+        <h3>🔔 Webhook nhà cung cấp & Thanh toán tự động</h3>
+        <p style="margin:8px 0 12px;"><strong>1. Webhook nhận kết quả chứng chỉ (chungchi.store):</strong></p>
         <div class="form-group">
           <label class="form-label">Webhook URL</label>
           <input class="form-control" id="webhook-url-input" placeholder="https://vanhairr.xxx.workers.dev/api/webhooks/provider">
@@ -218,6 +316,14 @@
           <button class="btn btn-secondary btn-sm" id="del-webhook-btn">Xoá Webhook</button>
         </div>
         <div id="webhook-alert" style="margin-top:14px;"></div>
+
+        <hr style="border:none;border-top:1px solid var(--pink-pastel);margin:20px 0;">
+        <p style="margin-bottom:8px;"><strong>2. Webhook nhận tiền ngân hàng tự động (SePay / Casso):</strong></p>
+        <div class="alert alert-info" style="font-size:0.86rem;">
+          Endpoint nhận webhook: <code id="payment-webhook-url">https://vanhairr.haigoodboy23082006.workers.dev/api/webhooks/payment</code><br>
+          Header xác thực: <code>Authorization: Apikey &lt;PAYMENT_WEBHOOK_SECRET&gt;</code><br>
+          Khi khách chuyển khoản đúng nội dung <code>VHxxxxxx</code>, hệ thống tự động xác nhận và đẩy đơn sang nhà cung cấp.
+        </div>
       </div>
     </div>
   </section>

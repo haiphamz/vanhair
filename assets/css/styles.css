@@ -99,14 +99,50 @@ button, input, select, textarea {
 }
 
 .logo-badge {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: var(--pink-light);
   border: 2px solid var(--pink-pastel);
+  overflow: hidden;
   display: grid;
   place-items: center;
-  font-size: 1.1rem;
+}
+
+.anime-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.anime-hero-img {
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+  border: 4px solid var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--pink-light);
+  border: 1.5px solid var(--pink-pastel);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.user-pill img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .nav-links {

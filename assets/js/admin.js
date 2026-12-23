@@ -92,6 +92,7 @@ $$("#admin-tabs .tab-btn").forEach(btn => {
     if (btn.dataset.tab === "overview") loadOverview();
     if (btn.dataset.tab === "orders") loadOrders();
     if (btn.dataset.tab === "plans") loadPlans();
+    if (btn.dataset.tab === "files") loadFiles();
     if (btn.dataset.tab === "customers") loadCustomers();
     if (btn.dataset.tab === "reviews") loadReviews();
     if (btn.dataset.tab === "settings") loadSettings();
@@ -212,6 +213,59 @@ window.savePlan = async (id) => {
   $("#plans-alert").innerHTML = `<div class="alert alert-success">Đã lưu gói #${id}</div>`;
 };
 
+// -------------------- Files --------------------
+async function loadFiles() {
+  const data = await adminFetch("/api/admin/files");
+  $("#files-tbody").innerHTML = (data.files || []).map(f => `
+    <tr>
+      <td>
+        <strong>${esc(f.title)}</strong><br>
+        <small><a href="${esc(f.file_url)}" target="_blank" rel="noopener">${esc(f.file_url.slice(0, 42))}...</a></small>
+      </td>
+      <td>${esc(f.category)}<br><small>${esc(f.version || "")} ${esc(f.file_size || "")}</small></td>
+      <td><input type="checkbox" ${f.is_active ? "checked" : ""} onchange="toggleFile(${f.id}, this.checked)"></td>
+      <td><button class="btn btn-secondary btn-sm" onclick="deleteFile(${f.id})">Xoá</button></td>
+    </tr>
+  `).join("") || `<tr><td colspan="4">Chưa có file nào.</td></tr>`;
+}
+
+$("#add-file-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const box = $("#files-alert");
+  try {
+    await adminFetch("/api/admin/files", {
+      method: "POST",
+      body: JSON.stringify({
+        title: $("#file-title").value.trim(),
+        file_url: $("#file-url").value.trim(),
+        category: $("#file-category").value.trim(),
+        version: $("#file-version").value.trim(),
+        file_size: $("#file-size").value.trim(),
+        description: $("#file-desc").value.trim()
+      })
+    });
+    $("#add-file-form").reset();
+    $("#file-category").value = "IPA / Tool";
+    box.innerHTML = `<div class="alert alert-success">Đã thêm file thành công!</div>`;
+    loadFiles();
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+  }
+});
+
+window.toggleFile = async (id, active) => {
+  await adminFetch(`/api/admin/files/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ is_active: active })
+  });
+};
+
+window.deleteFile = async (id) => {
+  if (!confirm("Bạn chắc chắn muốn xoá file này?")) return;
+  await adminFetch(`/api/admin/files/${id}`, { method: "DELETE" });
+  loadFiles();
+};
+
 // -------------------- Customers --------------------
 async function loadCustomers() {
   const data = await adminFetch("/api/admin/customers");
@@ -253,6 +307,10 @@ window.toggleReview = async (id, approved) => {
 async function loadSettings() {
   const data = await adminFetch("/api/admin/settings");
   const s = data.settings || {};
+  if (s.bank_bin) $("#set-bank-bin").value = s.bank_bin;
+  $("#set-bank-account").value = s.bank_account || "";
+  $("#set-bank-name").value = s.bank_account_name || "";
+  $("#set-google-client-id").value = s.google_client_id || "";
   $("#set-hero-title").value = s.hero_title || "";
   $("#set-hero-subtitle").value = s.hero_subtitle || "";
   $("#set-zalo").value = s.contact_zalo || "";
@@ -263,6 +321,9 @@ async function loadSettings() {
   if (!$("#webhook-url-input").value && API_BASE) {
     $("#webhook-url-input").value = `${API_BASE}/api/webhooks/provider`;
   }
+  if (API_BASE) {
+    $("#payment-webhook-url").textContent = `${API_BASE}/api/webhooks/payment`;
+  }
 }
 
 $("#settings-form").addEventListener("submit", async (e) => {
@@ -271,6 +332,10 @@ $("#settings-form").addEventListener("submit", async (e) => {
     method: "PUT",
     body: JSON.stringify({
       settings: {
+        bank_bin: $("#set-bank-bin").value,
+        bank_account: $("#set-bank-account").value.trim(),
+        bank_account_name: $("#set-bank-name").value.trim().toUpperCase(),
+        google_client_id: $("#set-google-client-id").value.trim(),
         hero_title: $("#set-hero-title").value,
         hero_subtitle: $("#set-hero-subtitle").value,
         contact_zalo: $("#set-zalo").value,
@@ -281,7 +346,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
       }
     })
   });
-  $("#settings-alert").innerHTML = `<div class="alert alert-success">Đã lưu cấu hình website!</div>`;
+  $("#settings-alert").innerHTML = `<div class="alert alert-success">Đã lưu cấu hình ngân hàng, Google và nội dung website!</div>`;
 });
 
 $("#reg-webhook-btn").addEventListener("click", async () => {

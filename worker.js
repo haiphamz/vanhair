@@ -131,6 +131,44 @@ export async function verifyAdminToken(token, secret) {
   }
 }
 
+export async function signUserToken(user, secret, ttlSeconds = 604800) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = toBase64Url(JSON.stringify({
+    role: "user",
+    uid: user.id,
+    email: user.email,
+    name: user.name,
+    avatar_url: user.avatar_url || "",
+    iat: now,
+    exp: now + ttlSeconds
+  }));
+  const sig = await hmacSha256Hex(secret, payload);
+  return `${payload}.${sig}`;
+}
+
+export async function verifyUserToken(token, secret) {
+  if (!token || !secret || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sig] = parts;
+  const expectedSig = await hmacSha256Hex(secret, payloadB64);
+  if (!constantTimeEqual(sig, expectedSig)) return null;
+  try {
+    const payload = JSON.parse(fromBase64Url(payloadB64));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.role !== "user" || typeof payload.exp !== "number" || payload.exp <= now) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function extractPlistValue(xml, key) {
+  const re = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`, "i");
+  const m = xml.match(re);
+  return m ? m[1].trim() : "";
+}
+
 // -------------------- Rate Limiting (D1) --------------------
 
 export async function checkRateLimit(db, key, maxRequests, windowSeconds) {
@@ -193,11 +231,24 @@ export async function callProvider(env, method, path, body = undefined, fetchImp
 
 // -------------------- Payment & Provider Fulfillment --------------------
 
-export function buildVietQrUrl(env, amount, orderCode) {
-  if (!env.BANK_BIN || !env.BANK_ACCOUNT) return null;
-  const bin = encodeURIComponent(env.BANK_BIN);
-  const acc = encodeURIComponent(env.BANK_ACCOUNT);
-  const accName = encodeURIComponent(env.BANK_ACCOUNT_NAME || "VANHAIRR");
+export async function getBankSettings(db, env) {
+  const rows = await db.prepare(
+    "SELECT key, value FROM site_settings WHERE key IN ('bank_bin', 'bank_account', 'bank_account_name')"
+  ).all();
+  const map = {};
+  for (const r of rows.results || []) map[r.key] = r.value;
+  return {
+    bin: map.bank_bin || env.BANK_BIN || "",
+    account: map.bank_account || env.BANK_ACCOUNT || "",
+    account_name: map.bank_account_name || env.BANK_ACCOUNT_NAME || ""
+  };
+}
+
+export function buildVietQrUrl(bank, amount, orderCode) {
+  if (!bank?.bin || !bank?.account) return null;
+  const bin = encodeURIComponent(bank.bin);
+  const acc = encodeURIComponent(bank.account);
+  const accName = encodeURIComponent(bank.account_name || "VANHAIRR");
   const info = encodeURIComponent(orderCode);
   return `https://img.vietqr.io/image/${bin}-${acc}-compact2.png?amount=${Math.round(amount)}&addInfo=${info}&accountName=${accName}`;
 }
@@ -346,6 +397,7 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       return jsonResponse({
         data: {
           shop_name: settings.shop_name || "vanhairr",
+          google_client_id: settings.google_client_id || env.GOOGLE_CLIENT_ID || "",
           hero_title: settings.hero_title || "",
           hero_subtitle: settings.hero_subtitle || "",
           contact_zalo: settings.contact_zalo || "",
@@ -356,9 +408,9 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
           faqs,
           reviews: reviewsRes.results || [],
           bank: {
-            bin: env.BANK_BIN || "",
-            account: env.BANK_ACCOUNT || "",
-            account_name: env.BANK_ACCOUNT_NAME || ""
+            bin: settings.bank_bin || env.BANK_BIN || "",
+            account: settings.bank_account || env.BANK_ACCOUNT || "",
+            account_name: settings.bank_account_name || env.BANK_ACCOUNT_NAME || ""
           }
         }
       }, 200, headers);
@@ -443,20 +495,25 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
         "SELECT id FROM customers WHERE contact_channel = ? AND contact_value = ?"
       ).bind(contactChannel, contactValue).first();
 
+      const userAuth = req.headers.get("Authorization") || "";
+      const userTok = userAuth.startsWith("Bearer ") ? userAuth.slice(7).trim() : "";
+      const userPayload = userTok ? await verifyUserToken(userTok, env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD) : null;
+
       const orderCode = generateOrderCode();
       await env.DB.prepare(
         `INSERT INTO orders (
            order_code, plan_id, provider_plan_id, plan_title, udid, device,
-           customer_id, contact_name, contact_channel, contact_value,
+           user_id, customer_id, contact_name, contact_channel, contact_value,
            sell_price, cost_amount, cost_currency, payment_status, fulfillment_status
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', 'awaiting_payment')`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', 'awaiting_payment')`
       ).bind(
         orderCode, plan.id, plan.provider_plan_id, plan.title, udid || "N/A", device,
-        customer?.id || null, contactName, contactChannel, contactValue,
+        userPayload?.uid || null, customer?.id || null, contactName, contactChannel, contactValue,
         plan.sell_price, plan.cost_amount, plan.cost_currency
       ).run();
 
-      const qrUrl = buildVietQrUrl(env, plan.sell_price, orderCode);
+      const bank = await getBankSettings(env.DB, env);
+      const qrUrl = buildVietQrUrl(bank, plan.sell_price, orderCode);
       return jsonResponse({
         data: {
           order: {
@@ -473,9 +530,9 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
             amount: plan.sell_price,
             transfer_content: orderCode,
             qr_url: qrUrl,
-            bank_bin: env.BANK_BIN || "",
-            bank_account: env.BANK_ACCOUNT || "",
-            bank_account_name: env.BANK_ACCOUNT_NAME || ""
+            bank_bin: bank.bin,
+            bank_account: bank.account,
+            bank_account_name: bank.account_name
           }
         }
       }, 201, headers);
@@ -515,6 +572,7 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
         }
       }
 
+      const bank = order.payment_status === "pending_payment" ? await getBankSettings(env.DB, env) : null;
       return jsonResponse({
         data: {
           order: {
@@ -534,10 +592,10 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
           payment: order.payment_status === "pending_payment" ? {
             amount: order.sell_price,
             transfer_content: order.order_code,
-            qr_url: buildVietQrUrl(env, order.sell_price, order.order_code),
-            bank_bin: env.BANK_BIN || "",
-            bank_account: env.BANK_ACCOUNT || "",
-            bank_account_name: env.BANK_ACCOUNT_NAME || ""
+            qr_url: buildVietQrUrl(bank, order.sell_price, order.order_code),
+            bank_bin: bank.bin,
+            bank_account: bank.account,
+            bank_account_name: bank.account_name
           } : null
         }
       }, 200, headers);
@@ -608,6 +666,158 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       ).bind(customerName.slice(0, 60), rating, content.slice(0, 500), orderCode).run();
 
       return jsonResponse({ data: { message: "Cảm ơn bạn! Đánh giá đã được ghi nhận và sẽ hiển thị sau khi duyệt." } }, 201, headers);
+    }
+
+    // Google Sign-In
+    if (req.method === "POST" && pathname === "/api/public/auth/google") {
+      const allowed = await checkRateLimit(env.DB, `google_auth:${ip}`, 20, 60);
+      if (!allowed) return errorResponse(429, "RATE_LIMITED", "Thao tác quá nhanh, vui lòng thử lại sau", undefined, headers);
+
+      let body;
+      try { body = await req.json(); } catch { return errorResponse(400, "INVALID_JSON", "JSON không hợp lệ", undefined, headers); }
+
+      const idToken = String(body.credential || body.id_token || "").trim();
+      if (!idToken) return errorResponse(422, "MISSING_TOKEN", "Thiếu Google credential", undefined, headers);
+
+      const gClientRow = await env.DB.prepare("SELECT value FROM site_settings WHERE key = 'google_client_id'").first();
+      const googleClientId = gClientRow?.value || env.GOOGLE_CLIENT_ID || "";
+      if (!googleClientId) return errorResponse(500, "GOOGLE_NOT_CONFIGURED", "Admin chưa cấu hình Google Client ID", undefined, headers);
+
+      const gRes = await fetchImpl(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+      const gInfo = await gRes.json().catch(() => null);
+      if (!gRes.ok || !gInfo || gInfo.aud !== googleClientId || gInfo.email_verified !== "true") {
+        return errorResponse(401, "INVALID_GOOGLE_TOKEN", "Xác thực tài khoản Google thất bại", undefined, headers);
+      }
+
+      const now = nowIso();
+      await env.DB.prepare(
+        `INSERT INTO users (google_sub, email, name, avatar_url, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(google_sub) DO UPDATE SET
+           email = excluded.email,
+           name = excluded.name,
+           avatar_url = excluded.avatar_url,
+           updated_at = excluded.updated_at`
+      ).bind(gInfo.sub, gInfo.email, gInfo.name || gInfo.email, gInfo.picture || "", now).run();
+
+      const user = await env.DB.prepare("SELECT id, google_sub, email, name, avatar_url FROM users WHERE google_sub = ?").bind(gInfo.sub).first();
+      const secret = env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD;
+      const token = await signUserToken(user, secret);
+      return jsonResponse({ data: { token, user } }, 200, headers);
+    }
+
+    // Logged-in Google user's orders
+    if (req.method === "GET" && pathname === "/api/public/my-orders") {
+      const auth = req.headers.get("Authorization") || "";
+      const tok = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const userPayload = await verifyUserToken(tok, env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD);
+      if (!userPayload) return errorResponse(401, "UNAUTHORIZED", "Vui lòng đăng nhập Google", undefined, headers);
+
+      const res = await env.DB.prepare(
+        `SELECT order_code, plan_title, udid, device, sell_price, payment_status, fulfillment_status, download_url, p12_password, created_at
+         FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`
+      ).bind(userPayload.uid).all();
+      return jsonResponse({ data: { orders: res.results || [] } }, 200, headers);
+    }
+
+    // Public Files ("Tải file")
+    if (req.method === "GET" && pathname === "/api/public/files") {
+      const res = await env.DB.prepare(
+        `SELECT id, title, description, category, file_url, version, file_size, created_at
+         FROM files WHERE is_active = 1 ORDER BY sort_order ASC, id DESC`
+      ).all();
+      return jsonResponse({ data: { files: res.results || [] } }, 200, headers);
+    }
+
+    // Automatic iPhone UDID (.mobileconfig)
+    if (req.method === "GET" && pathname === "/api/public/udid/profile") {
+      const token = (url.searchParams.get("token") || crypto.randomUUID().replace(/-/g, "")).slice(0, 64);
+      const returnUrl = url.searchParams.get("return_url") || "https://vanhairr.pages.dev";
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO udid_sessions (token, udid, device_product, ios_version, created_at) VALUES (?, '', '', '', ?)"
+      ).bind(token, Math.floor(Date.now() / 1000)).run();
+
+      const callbackUrl = `${url.origin}/api/public/udid/callback?token=${encodeURIComponent(token)}&return_url=${encodeURIComponent(returnUrl)}`;
+      const xmlSafeCallback = callbackUrl.replace(/&/g, "&amp;");
+      const profileXml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <dict>
+    <key>URL</key>
+    <string>${xmlSafeCallback}</string>
+    <key>DeviceAttributes</key>
+    <array>
+      <string>UDID</string>
+      <string>PRODUCT</string>
+      <string>VERSION</string>
+    </array>
+  </dict>
+  <key>PayloadOrganization</key>
+  <string>vanhairr</string>
+  <key>PayloadDisplayName</key>
+  <string>vanhairr - Lay UDID tu dong</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+  <key>PayloadUUID</key>
+  <string>${crypto.randomUUID().toUpperCase()}</string>
+  <key>PayloadIdentifier</key>
+  <string>com.vanhairr.udid.profile</string>
+  <key>PayloadDescription</key>
+  <string>Ho so tam thoi giup tu dong lay ma UDID thiet bi iPhone/iPad cho vanhairr.</string>
+  <key>PayloadType</key>
+  <string>Profile Service</string>
+</dict>
+</plist>`;
+
+      return new Response(profileXml, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/x-apple-aspen-config; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="vanhairr-udid.mobileconfig"',
+          "Cache-Control": "no-store"
+        }
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/public/udid/callback") {
+      const token = (url.searchParams.get("token") || "").slice(0, 64);
+      const returnUrl = url.searchParams.get("return_url") || "https://vanhairr.pages.dev";
+      const rawText = await req.text();
+      const udid = normalizeUdid(extractPlistValue(rawText, "UDID"));
+      const product = extractPlistValue(rawText, "PRODUCT");
+      const version = extractPlistValue(rawText, "VERSION");
+
+      if (token && udid) {
+        await env.DB.prepare(
+          "UPDATE udid_sessions SET udid = ?, device_product = ?, ios_version = ? WHERE token = ?"
+        ).bind(udid, product, version, token).run();
+      }
+
+      const device = /iPad/i.test(product) ? "ipad" : (/AppleTV/i.test(product) ? "appletv" : "iphone");
+      let redirectTarget = returnUrl;
+      try {
+        const dest = new URL(returnUrl);
+        dest.searchParams.set("udid", udid);
+        dest.searchParams.set("device", device);
+        dest.hash = "order";
+        redirectTarget = dest.toString();
+      } catch {
+        redirectTarget = `${returnUrl}?udid=${encodeURIComponent(udid)}&device=${device}#order`;
+      }
+
+      return new Response(null, {
+        status: 301,
+        headers: { "Location": redirectTarget }
+      });
+    }
+
+    if (req.method === "GET" && pathname === "/api/public/udid/status") {
+      const token = (url.searchParams.get("token") || "").slice(0, 64);
+      if (!token) return errorResponse(400, "MISSING_TOKEN", "Thiếu token", undefined, headers);
+      const row = await env.DB.prepare("SELECT udid, device_product, ios_version FROM udid_sessions WHERE token = ?").bind(token).first();
+      return jsonResponse({ data: row || { udid: "" } }, 200, headers);
     }
 
     // ==================== WEBHOOK ROUTES ====================
@@ -974,6 +1184,74 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
         const res = await callProvider(env, "POST", "/webhook", { action: "delete" }, fetchImpl);
         if (!res.ok) return errorResponse(res.status, res.error?.code || "WEBHOOK_ERROR", res.error?.message || "Không thể xoá webhook", undefined, headers);
         return jsonResponse({ data: res.data }, 200, headers);
+      }
+
+      // Admin Files Management
+      if (req.method === "GET" && pathname === "/api/admin/files") {
+        const res = await env.DB.prepare("SELECT * FROM files ORDER BY sort_order ASC, id DESC").all();
+        return jsonResponse({ data: { files: res.results || [] } }, 200, headers);
+      }
+
+      if (req.method === "POST" && pathname === "/api/admin/files") {
+        let body;
+        try { body = await req.json(); } catch { return errorResponse(400, "INVALID_JSON", "JSON không hợp lệ", undefined, headers); }
+        const title = String(body.title || "").trim();
+        const fileUrl = String(body.file_url || "").trim();
+        if (!title || !fileUrl) return errorResponse(422, "VALIDATION_ERROR", "Vui lòng nhập tên file và link tải", undefined, headers);
+
+        const now = nowIso();
+        await env.DB.prepare(
+          `INSERT INTO files (title, description, category, file_url, version, file_size, is_active, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          title,
+          String(body.description || "").trim(),
+          String(body.category || "IPA / Tool").trim(),
+          fileUrl,
+          String(body.version || "").trim(),
+          String(body.file_size || "").trim(),
+          body.is_active === false ? 0 : 1,
+          Number(body.sort_order || 0),
+          now,
+          now
+        ).run();
+        return jsonResponse({ data: { ok: true } }, 201, headers);
+      }
+
+      const fileMatch = pathname.match(/^\/api\/admin\/files\/(\d+)$/);
+      if (req.method === "PUT" && fileMatch) {
+        const id = Number(fileMatch[1]);
+        let body;
+        try { body = await req.json(); } catch { return errorResponse(400, "INVALID_JSON", "JSON không hợp lệ", undefined, headers); }
+        await env.DB.prepare(
+          `UPDATE files SET
+             title = COALESCE(?, title),
+             description = COALESCE(?, description),
+             category = COALESCE(?, category),
+             file_url = COALESCE(?, file_url),
+             version = COALESCE(?, version),
+             file_size = COALESCE(?, file_size),
+             is_active = COALESCE(?, is_active),
+             updated_at = ?
+           WHERE id = ?`
+        ).bind(
+          body.title ?? null,
+          body.description ?? null,
+          body.category ?? null,
+          body.file_url ?? null,
+          body.version ?? null,
+          body.file_size ?? null,
+          body.is_active !== undefined ? (body.is_active ? 1 : 0) : null,
+          nowIso(),
+          id
+        ).run();
+        return jsonResponse({ data: { ok: true } }, 200, headers);
+      }
+
+      if (req.method === "DELETE" && fileMatch) {
+        const id = Number(fileMatch[1]);
+        await env.DB.prepare("DELETE FROM files WHERE id = ?").bind(id).run();
+        return jsonResponse({ data: { ok: true } }, 200, headers);
       }
 
       return errorResponse(404, "NOT_FOUND", "Không tìm thấy endpoint quản trị", undefined, headers);

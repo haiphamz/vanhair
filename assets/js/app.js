@@ -1,12 +1,17 @@
-// Cấu hình API URL: nếu chạy chung domain với Worker thì để "", nếu host riêng (GitHub Pages) thì trỏ tới Worker URL
+// Cấu hình API URL: nếu chạy chung domain với Worker thì để "", nếu host riêng thì trỏ tới Worker URL
 window.VANHAIRR_API_BASE = window.VANHAIRR_API_BASE ?? (
   location.hostname.includes("workers.dev") ? "" : "https://vanhairr.haigoodboy23082006.workers.dev"
 );
 
 const API_BASE = window.VANHAIRR_API_BASE;
+const USER_TOKEN_KEY = "vanhairr_user_token";
+const USER_INFO_KEY = "vanhairr_user_info";
+
 const state = {
   config: null,
   plans: [],
+  files: [],
+  user: (() => { try { return JSON.parse(localStorage.getItem(USER_INFO_KEY) || "null"); } catch { return null; } })(),
   activeDeviceFilter: "all",
   pollingTimer: null
 };
@@ -44,10 +49,12 @@ function statusLabel(status) {
 }
 
 async function apiFetch(path, options = {}) {
+  const userTok = localStorage.getItem(USER_TOKEN_KEY) || "";
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       "Accept": "application/json",
+      ...(userTok ? { "Authorization": `Bearer ${userTok}` } : {}),
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...(options.headers || {})
     }
@@ -94,7 +101,123 @@ $("#udid-help-link").addEventListener("click", (e) => {
   switchView("support");
 });
 
-// -------------------- Render Plans --------------------
+// -------------------- Google Auth --------------------
+
+function renderAuthArea() {
+  const area = $("#google-auth-area");
+  if (!area) return;
+
+  if (state.user) {
+    area.innerHTML = `
+      <div class="user-pill">
+        ${state.user.avatar_url ? `<img src="${escapeHtml(state.user.avatar_url)}" alt="avatar">` : ""}
+        <span>${escapeHtml(state.user.name)}</span>
+        <button type="button" id="google-logout-btn" style="background:none;border:none;color:var(--primary);cursor:pointer;font-weight:700;" title="Đăng xuất">✕</button>
+      </div>
+    `;
+    $("#google-logout-btn").addEventListener("click", () => {
+      localStorage.removeItem(USER_TOKEN_KEY);
+      localStorage.removeItem(USER_INFO_KEY);
+      state.user = null;
+      $("#my-orders-panel").style.display = "none";
+      renderAuthArea();
+    });
+    if (!$("#order-name").value) $("#order-name").value = state.user.name || "";
+    loadMyOrders();
+    return;
+  }
+
+  const clientId = state.config?.google_client_id || "";
+  if (!clientId) {
+    area.innerHTML = `<button type="button" class="nav-link nav-cta" data-nav="order">Mua chứng chỉ</button>`;
+    return;
+  }
+
+  area.innerHTML = `<div id="g_id_signin"></div>`;
+  const tryInitGoogle = () => {
+    if (!window.google?.accounts?.id) {
+      setTimeout(tryInitGoogle, 300);
+      return;
+    }
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: async (response) => {
+        try {
+          const data = await apiFetch("/api/public/auth/google", {
+            method: "POST",
+            body: JSON.stringify({ credential: response.credential })
+          });
+          localStorage.setItem(USER_TOKEN_KEY, data.token);
+          localStorage.setItem(USER_INFO_KEY, JSON.stringify(data.user));
+          state.user = data.user;
+          renderAuthArea();
+        } catch (err) {
+          alert("Đăng nhập Google thất bại: " + err.message);
+        }
+      }
+    });
+    window.google.accounts.id.renderButton($("#g_id_signin"), {
+      theme: "outline",
+      size: "medium",
+      shape: "pill",
+      text: "signin_with"
+    });
+  };
+  tryInitGoogle();
+}
+
+async function loadMyOrders() {
+  if (!state.user) return;
+  try {
+    const data = await apiFetch("/api/public/my-orders");
+    const panel = $("#my-orders-panel");
+    const list = $("#my-orders-list");
+    panel.style.display = "block";
+    const orders = data.orders || [];
+    list.innerHTML = orders.length
+      ? orders.map(o => `
+        <div style="border:1.5px solid var(--pink-pastel);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong>${escapeHtml(o.order_code)}</strong> — ${escapeHtml(o.plan_title)}<br>
+            <small style="color:var(--text-muted);">${escapeHtml(o.udid)}</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${statusLabel(o.fulfillment_status)}
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAndRenderOrder('${escapeHtml(o.order_code)}', true)">Xem</button>
+          </div>
+        </div>
+      `).join("")
+      : `<p style="font-size:0.9rem;color:var(--text-muted);">Bạn chưa có đơn hàng nào dưới tài khoản này.</p>`;
+  } catch {
+    // Token expired or invalid
+  }
+}
+
+// -------------------- Automatic iPhone UDID --------------------
+
+function checkUrlUdidParams() {
+  const params = new URLSearchParams(location.search);
+  const udid = params.get("udid");
+  const device = params.get("device");
+  if (udid) {
+    $("#order-udid").value = udid.toUpperCase();
+    if (device && ["iphone", "ipad", "appletv"].includes(device)) {
+      $("#order-device").value = device;
+    }
+    switchView("order");
+    $("#order-form-alert").innerHTML = `<div class="alert alert-success">Đã tự động điền mã UDID thiết bị của bạn!</div>`;
+    history.replaceState(null, "", location.pathname + "#order");
+  }
+}
+
+$("#auto-udid-btn").addEventListener("click", () => {
+  const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const returnUrl = location.origin + location.pathname;
+  const profileUrl = `${API_BASE}/api/public/udid/profile?token=${encodeURIComponent(token)}&return_url=${encodeURIComponent(returnUrl)}`;
+  window.location.href = profileUrl;
+});
+
+// -------------------- Render Plans & Files --------------------
 
 function renderPlanCard(plan) {
   const devicesHtml = (plan.supported_devices || ["iphone"]).map(d =>
@@ -146,6 +269,27 @@ function renderPlans() {
     select.value = prevVal;
   }
   syncDeviceOptionsForSelectedPlan();
+}
+
+function renderFiles() {
+  const grid = $("#files-grid");
+  if (!grid) return;
+  grid.innerHTML = state.files.length
+    ? state.files.map(f => `
+      <div class="card plan-card">
+        <div>
+          <div class="device-tags">
+            <span class="device-tag">${escapeHtml(f.category || "File")}</span>
+            ${f.version ? `<span class="device-tag">v${escapeHtml(f.version)}</span>` : ""}
+            ${f.file_size ? `<span class="device-tag">${escapeHtml(f.file_size)}</span>` : ""}
+          </div>
+          <h3>${escapeHtml(f.title)}</h3>
+          <p style="margin:10px 0 18px;">${escapeHtml(f.description || "File chia sẻ chính thức từ vanhairr.")}</p>
+        </div>
+        <a href="${escapeHtml(f.file_url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">⬇️ Tải file</a>
+      </div>
+    `).join("")
+    : `<div class="card"><p>Chưa có file nào được chia sẻ.</p></div>`;
 }
 
 function syncDeviceOptionsForSelectedPlan() {
@@ -234,6 +378,7 @@ $("#order-form").addEventListener("submit", async (e) => {
     $("#lookup-code").value = data.order.order_code;
     renderOrderStatus(data.order, data.payment);
     startPaymentPolling(data.order.order_code);
+    if (state.user) loadMyOrders();
     alertBox.innerHTML = `<div class="alert alert-success">Tạo đơn thành công! Mã đơn của bạn là <strong>${escapeHtml(data.order.order_code)}</strong>.</div>`;
   } catch (err) {
     alertBox.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
@@ -376,22 +521,25 @@ window.requestOrderWarranty = async (orderCode) => {
   }
 };
 
-// -------------------- Config, Reviews & FAQs --------------------
+// -------------------- Init --------------------
 
 async function initApp() {
   const hashView = location.hash.replace("#", "");
-  if (["home", "products", "order", "support"].includes(hashView)) {
+  if (["home", "products", "downloads", "order", "support"].includes(hashView)) {
     switchView(hashView);
   }
+  checkUrlUdidParams();
 
   try {
-    const [cfg, plansData] = await Promise.all([
+    const [cfg, plansData, filesData] = await Promise.all([
       apiFetch("/api/public/config"),
-      apiFetch("/api/public/plans")
+      apiFetch("/api/public/plans"),
+      apiFetch("/api/public/files")
     ]);
 
     state.config = cfg;
     state.plans = plansData.plans || [];
+    state.files = filesData.files || [];
 
     if (cfg.shop_name) $("#brand-name").textContent = cfg.shop_name;
     if (cfg.hero_title) $("#hero-title").textContent = cfg.hero_title;
@@ -409,7 +557,6 @@ async function initApp() {
       $("#footer-tele").href = cfg.contact_telegram;
     }
 
-    // FAQs
     const faqs = Array.isArray(cfg.faqs) ? cfg.faqs : [];
     $("#home-faq-list").innerHTML = faqs.map(f => `
       <details class="faq-item">
@@ -418,7 +565,6 @@ async function initApp() {
       </details>
     `).join("");
 
-    // Real reviews ONLY: hidden if empty
     const reviews = Array.isArray(cfg.reviews) ? cfg.reviews : [];
     if (reviews.length > 0) {
       $("#reviews-section").style.display = "block";
@@ -431,7 +577,9 @@ async function initApp() {
       `).join("");
     }
 
+    renderAuthArea();
     renderPlans();
+    renderFiles();
   } catch (err) {
     $("#featured-plans-grid").innerHTML = `<div class="card"><p>Không thể kết nối máy chủ: ${escapeHtml(err.message)}</p></div>`;
     $("#all-plans-grid").innerHTML = `<div class="card"><p>Không thể tải gói chứng chỉ.</p></div>`;

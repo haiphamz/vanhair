@@ -9,12 +9,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
 <header class="site-header">
   <a href="#home" class="logo" data-nav="home">
-    <span class="logo-badge">🎀</span>
+    <span class="logo-badge"><img src="assets/img/anime-mascot.jpg" alt="vanhairr" class="anime-avatar"></span>
     <span id="brand-name">vanhairr</span>
   </a>
 
@@ -23,9 +24,10 @@
   <nav class="nav-links" id="nav-links">
     <button class="nav-link active" data-nav="home">Trang chủ</button>
     <button class="nav-link" data-nav="products">Sản phẩm</button>
+    <button class="nav-link" data-nav="downloads">Tải file</button>
     <button class="nav-link" data-nav="order">Đặt hàng & Tra cứu</button>
     <button class="nav-link" data-nav="support">Hỗ trợ</button>
-    <button class="nav-link nav-cta" data-nav="order">Mua chứng chỉ</button>
+    <div id="google-auth-area"></div>
   </nav>
 </header>
 
@@ -40,21 +42,12 @@
           <p id="hero-subtitle">Đăng ký chứng chỉ Apple theo UDID nhanh chóng, bảo hành rõ ràng, hỗ trợ ký và cài đặt IPA từng bước.</p>
           <div class="hero-actions">
             <button class="btn btn-primary" data-nav="products">Khám phá gói chứng chỉ</button>
+            <button class="btn btn-secondary" data-nav="downloads">Kho tải file IPA & Tool</button>
             <button class="btn btn-secondary" data-nav="order">Tra cứu đơn hàng</button>
           </div>
         </div>
-        <div class="hero-visual" aria-hidden="true">
-          <div class="phone-mockup">
-            <div class="phone-notch"></div>
-            <div class="phone-grid">
-              <div class="phone-app">✍️</div>
-              <div class="phone-app">📦</div>
-              <div class="phone-app">📲</div>
-              <div class="phone-app">🛡️</div>
-              <div class="phone-app">⚡</div>
-              <div class="phone-app">🎀</div>
-            </div>
-          </div>
+        <div class="hero-visual">
+          <img src="assets/img/anime-mascot.jpg" alt="vanhairr anime mascot" class="anime-hero-img">
         </div>
       </div>
     </div>
@@ -84,7 +77,7 @@
         <div class="card">
           <div class="feature-icon">💬</div>
           <h3>Hỗ trợ tận tâm</h3>
-          <p>Hướng dẫn lấy UDID, ký IPA và cài đặt chi tiết cho người mới bắt đầu.</p>
+          <p>Hướng dẫn lấy UDID tự động, ký IPA và cài đặt chi tiết cho người mới bắt đầu.</p>
         </div>
       </div>
     </div>
@@ -116,8 +109,8 @@
         </div>
         <div class="card">
           <div class="feature-icon">2️⃣</div>
-          <h3>Nhập UDID</h3>
-          <p>Điền mã UDID thiết bị và thông tin liên hệ để nhận thông báo.</p>
+          <h3>Lấy UDID tự động</h3>
+          <p>Bấm nút lấy UDID tự động trên Safari iPhone hoặc dán mã UDID của bạn.</p>
         </div>
         <div class="card">
           <div class="feature-icon">3️⃣</div>
@@ -172,6 +165,20 @@
     </div>
   </section>
 
+  <!-- ==================== TRANG TẢI FILE ==================== -->
+  <section id="view-downloads" class="view-section">
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-tag">Kho tài nguyên</span>
+        <h2>Tải file IPA & Công cụ iOS</h2>
+        <p>Tổng hợp các file cài đặt, tool ký IPA và tiện ích được chia sẻ chính thức từ vanhairr.</p>
+      </div>
+      <div class="grid-3" id="files-grid">
+        <div class="card"><p>Đang tải danh sách file...</p></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== TRANG ĐẶT HÀNG & TRA CỨU ==================== -->
   <section id="view-order" class="view-section">
     <div class="section-block">
@@ -204,8 +211,11 @@
 
             <div class="form-group" id="udid-group">
               <label class="form-label" for="order-udid">Mã UDID thiết bị *</label>
-              <input class="form-control" id="order-udid" placeholder="VD: 00008140-000000000000001C" autocomplete="off">
-              <p class="form-hint">Định dạng 24 ký tự (XXXXXXXX-XXXXXXXXXXXXXXXX) hoặc 40 ký tự hex. <a href="#support" id="udid-help-link">Xem cách lấy UDID</a></p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input class="form-control" id="order-udid" style="flex:1;min-width:200px;" placeholder="VD: 00008140-000000000000001C" autocomplete="off">
+                <button type="button" class="btn btn-secondary btn-sm" id="auto-udid-btn">📱 Lấy UDID tự động</button>
+              </div>
+              <p class="form-hint">Mở bằng Safari trên iPhone/iPad và bấm <strong>Lấy UDID tự động</strong> để cài hồ sơ lấy mã nhanh. <a href="#support" id="udid-help-link">Xem hướng dẫn</a></p>
             </div>
 
             <div class="form-group">
@@ -252,6 +262,11 @@
               Sau khi tạo đơn ở bên cạnh, thông tin mã QR thanh toán và trạng thái xử lý sẽ hiển thị tại đây.
             </div>
           </div>
+
+          <div id="my-orders-panel" style="display:none;margin-top:20px;">
+            <h4 style="margin-bottom:10px;">📦 Đơn hàng của tài khoản Google</h4>
+            <div id="my-orders-list"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -268,12 +283,12 @@
       <div class="grid-2" style="margin-bottom:28px;">
         <div class="card">
           <div class="feature-icon">📱</div>
-          <h3>Hướng dẫn lấy mã UDID iPhone/iPad</h3>
+          <h3>Hướng dẫn lấy mã UDID iPhone/iPad tự động</h3>
           <p style="margin-top:8px;">
-            1. Mở trình duyệt <strong>Safari</strong> trên iPhone/iPad.<br>
-            2. Truy cập công cụ lấy UDID (như udid.tech hoặc cấu hình hồ sơ).<br>
-            3. Cho phép tải về hồ sơ cấu hình -> Vào <strong>Cài đặt → Đã tải về hồ sơ → Cài đặt</strong>.<br>
-            4. Sao chép chuỗi UDID (dạng <code>00008140-0000...</code>) và dán vào form đặt hàng.
+            1. Mở website bằng trình duyệt <strong>Safari</strong> trên iPhone/iPad.<br>
+            2. Vào mục <strong>Đặt hàng</strong> → bấm <strong>Lấy UDID tự động</strong> và chọn Cho phép tải hồ sơ.<br>
+            3. Vào <strong>Cài đặt → Đã tải về hồ sơ → Cài đặt</strong>.<br>
+            4. iPhone sẽ tự động quay lại web và điền sẵn mã UDID vào ô đặt hàng.
           </p>
         </div>
 
@@ -283,7 +298,7 @@
           <p style="margin-top:8px;">
             1. Sau khi đơn chuyển sang <strong>Hoàn tất</strong>, tải file ZIP chứng chỉ tại trang Tra cứu đơn.<br>
             2. Giải nén để lấy file <code>.p12</code>, <code>.mobileprovision</code> và mật khẩu P12.<br>
-            3. Nhập bộ file vào app ký IPA (ESign, Feather, Scarlet, GBox...) để ký và cài đặt ứng dụng lên máy.
+            3. Nhập bộ file vào app ký IPA (ESign, Feather, Scarlet, GBox...) tải từ mục <strong>Tải file</strong> để cài đặt ứng dụng lên máy.
           </p>
         </div>
 
@@ -325,15 +340,19 @@
 
 <footer class="site-footer">
   <div class="container footer-inner">
-    <div>
-      <strong class="brand-font" style="font-size:1.2rem;color:var(--primary);">🎀 vanhairr</strong>
-      <p style="font-size:0.88rem;color:var(--text-muted);margin-top:4px;">
-        Dịch vụ chứng chỉ Apple iOS & tiện ích cho iPhone/iPad.
-      </p>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="logo-badge"><img src="assets/img/anime-mascot.jpg" alt="vanhairr" class="anime-avatar"></span>
+      <div>
+        <strong class="brand-font" style="font-size:1.2rem;color:var(--primary);">vanhairr</strong>
+        <p style="font-size:0.88rem;color:var(--text-muted);margin-top:2px;">
+          Dịch vụ chứng chỉ Apple iOS & tiện ích cho iPhone/iPad.
+        </p>
+      </div>
     </div>
     <div class="footer-links">
       <a href="#home" data-nav="home">Trang chủ</a>
       <a href="#products" data-nav="products">Sản phẩm</a>
+      <a href="#downloads" data-nav="downloads">Tải file</a>
       <a href="#order" data-nav="order">Tra cứu đơn</a>
       <a href="#support" data-nav="support">Hỗ trợ</a>
       <a id="footer-zalo" href="#" target="_blank" rel="noopener">Zalo</a>

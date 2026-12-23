@@ -21,11 +21,22 @@ CREATE TABLE IF NOT EXISTS plans (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 2. Khách hàng
+-- 2. Tài khoản người dùng (đăng nhập Google)
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  google_sub TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL,
+  avatar_url TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- 3. Khách hàng (thông tin liên hệ đơn hàng)
 CREATE TABLE IF NOT EXISTS customers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   contact_name TEXT NOT NULL,
-  contact_channel TEXT NOT NULL, -- zalo | telegram | email | phone
+  contact_channel TEXT NOT NULL,
   contact_value TEXT NOT NULL,
   notes TEXT DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -33,16 +44,17 @@ CREATE TABLE IF NOT EXISTS customers (
   UNIQUE(contact_channel, contact_value)
 );
 
--- 3. Đơn hàng
+-- 4. Đơn hàng
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_code TEXT NOT NULL UNIQUE,          -- Mã đơn nội bộ của shop (VD: VH26120001)
-  provider_order_code TEXT UNIQUE,          -- Mã đơn 6 ký tự từ chungchi.store
+  order_code TEXT NOT NULL UNIQUE,
+  provider_order_code TEXT UNIQUE,
   plan_id INTEGER NOT NULL,
   provider_plan_id INTEGER NOT NULL,
   plan_title TEXT NOT NULL,
   udid TEXT NOT NULL,
   device TEXT NOT NULL CHECK(device IN ('iphone', 'ipad', 'appletv')),
+  user_id INTEGER,
   customer_id INTEGER,
   contact_name TEXT NOT NULL,
   contact_channel TEXT NOT NULL,
@@ -71,15 +83,17 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   FOREIGN KEY (plan_id) REFERENCES plans(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (customer_id) REFERENCES customers(id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_udid ON orders(udid);
+CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
 CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status);
 CREATE INDEX IF NOT EXISTS idx_orders_fulfillment_status ON orders(fulfillment_status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at DESC);
 
--- 4. Giao dịch thanh toán (chống xử lý trùng webhook)
+-- 5. Giao dịch thanh toán (chống xử lý trùng webhook)
 CREATE TABLE IF NOT EXISTS payment_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   provider_tx_id TEXT NOT NULL UNIQUE,
@@ -91,7 +105,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 5. Nhật ký webhook nhà cung cấp (chống xử lý trùng event_id)
+-- 6. Nhật ký webhook nhà cung cấp
 CREATE TABLE IF NOT EXISTS webhook_events (
   event_id TEXT PRIMARY KEY,
   event_type TEXT NOT NULL,
@@ -100,7 +114,7 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   processed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 6. Đánh giá thật từ khách hàng (chỉ hiển thị khi is_approved = 1)
+-- 7. Đánh giá thật từ khách hàng
 CREATE TABLE IF NOT EXISTS reviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_name TEXT NOT NULL,
@@ -111,23 +125,50 @@ CREATE TABLE IF NOT EXISTS reviews (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 7. Cấu hình nội dung website (FAQ, liên hệ, thông báo...)
+-- 8. Mục Tải file (quản lý link file qua Admin)
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'IPA / Tool',
+  file_url TEXT NOT NULL,
+  version TEXT DEFAULT '',
+  file_size TEXT DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- 9. Phiên lấy UDID tự động qua mobileconfig
+CREATE TABLE IF NOT EXISTS udid_sessions (
+  token TEXT PRIMARY KEY,
+  udid TEXT DEFAULT '',
+  device_product TEXT DEFAULT '',
+  ios_version TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+-- 10. Cấu hình nội dung website
 CREATE TABLE IF NOT EXISTS site_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 8. Rate limit đơn giản theo IP + route
+-- 11. Rate limit đơn giản theo IP + route
 CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT PRIMARY KEY,
   count INTEGER NOT NULL DEFAULT 1,
   window_start INTEGER NOT NULL
 );
 
--- Dữ liệu cấu hình mặc định
 INSERT OR IGNORE INTO site_settings (key, value) VALUES
   ('shop_name', 'vanhairr'),
+  ('google_client_id', ''),
+  ('bank_bin', '970422'),
+  ('bank_account', ''),
+  ('bank_account_name', 'VANHAIRR'),
   ('hero_title', 'Chứng chỉ iOS & Tiện ích cài App cho iPhone'),
   ('hero_subtitle', 'Đăng ký chứng chỉ Apple theo UDID nhanh chóng, bảo hành rõ ràng, hỗ trợ ký và cài đặt IPA từng bước.'),
   ('contact_zalo', 'https://zalo.me/'),
