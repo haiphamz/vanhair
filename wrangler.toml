@@ -12,4 +12,4 @@ BANK_ACCOUNT_NAME = "VANHAIRR"
 [[d1_databases]]
 binding = "DB"
 database_name = "vanhairr-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "b49c5ce8-5dab-4325-99a5-bb16a2df5b1b"
