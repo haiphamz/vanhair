@@ -323,6 +323,13 @@
               </div>
             </div>
 
+            <div id="wallet-pay-group" class="form-group" style="display:none;background:var(--pink-light);padding:12px 14px;border-radius:12px;border:1.5px solid var(--pink-pastel);">
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;">
+                <input type="checkbox" id="pay-with-wallet">
+                <span>Thanh toán ngay bằng số dư ví (Hiện có: <strong id="order-wallet-balance" style="color:var(--primary);">0 đ</strong>)</span>
+              </label>
+            </div>
+
             <div id="order-form-alert"></div>
 
             <button type="submit" class="btn btn-primary" style="width:100%;" id="order-submit-btn">
@@ -350,6 +357,50 @@
           <div id="my-orders-panel" style="display:none;margin-top:20px;">
             <h4 style="margin-bottom:10px;">📦 Đơn hàng của tài khoản Google</h4>
             <div id="my-orders-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TRANG TÀI KHOẢN & VÍ ==================== -->
+  <section id="view-account" class="view-section">
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-tag">Tài khoản của bạn</span>
+        <h2>Ví & Lịch sử giao dịch</h2>
+        <p>Theo dõi số dư ví, lịch sử nạp tiền và toàn bộ đơn hàng chứng chỉ đã đặt.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <img id="acc-avatar" src="assets/img/mascot.jpg" alt="avatar" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--pink-pastel);">
+          <div>
+            <h3 id="acc-name">Khách hàng</h3>
+            <p id="acc-email" style="font-size:0.9rem;"></p>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:0.88rem;color:var(--text-muted);">Số dư ví khả dụng</div>
+          <div id="acc-balance" style="font-family:'Baloo 2',sans-serif;font-size:2rem;color:var(--primary);font-weight:700;">0 đ</div>
+          <div style="display:flex;gap:10px;margin-top:8px;justify-content:flex-end;">
+            <button type="button" class="btn btn-primary btn-sm" data-nav="topup">+ Nạp tiền vào ví</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="acc-logout-btn">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>💰 Lịch sử nạp tiền</h3>
+          <div id="acc-topups-list" style="margin-top:14px;">
+            <p style="color:var(--text-muted);">Đang tải...</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>📦 Đơn hàng chứng chỉ của bạn</h3>
+          <div id="acc-orders-list" style="margin-top:14px;">
+            <p style="color:var(--text-muted);">Đang tải...</p>
           </div>
         </div>
       </div>

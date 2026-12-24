@@ -554,6 +554,19 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       const userAuth = req.headers.get("Authorization") || "";
       const userTok = userAuth.startsWith("Bearer ") ? userAuth.slice(7).trim() : "";
       const userPayload = userTok ? await verifyUserToken(userTok, env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD) : null;
+      const payWithWallet = Boolean(body.pay_with_wallet);
+
+      if (payWithWallet) {
+        if (!userPayload) {
+          return errorResponse(401, "UNAUTHORIZED", "Vui lòng đăng nhập Google để thanh toán bằng ví", undefined, headers);
+        }
+        const deduct = await env.DB.prepare(
+          "UPDATE users SET balance = balance - ?, updated_at = ? WHERE id = ? AND balance >= ?"
+        ).bind(plan.sell_price, nowIso(), userPayload.uid, plan.sell_price).run();
+        if (!deduct?.meta?.changes) {
+          return errorResponse(402, "INSUFFICIENT_BALANCE", "Số dư ví không đủ, vui lòng nạp thêm tại mục Nạp nhanh", undefined, headers);
+        }
+      }
 
       const orderCode = generateOrderCode();
       await env.DB.prepare(
@@ -567,6 +580,22 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
         userPayload?.uid || null, customer?.id || null, contactName, contactChannel, contactValue,
         plan.sell_price, plan.cost_amount, plan.cost_currency
       ).run();
+
+      if (payWithWallet) {
+        const result = await confirmAndFulfillOrder(env.DB, env, orderCode, {
+          provider_tx_id: `WALLET-${orderCode}-${Date.now()}`,
+          amount: plan.sell_price,
+          gateway: "user_wallet"
+        }, fetchImpl);
+        const userRow = await env.DB.prepare("SELECT balance FROM users WHERE id = ?").bind(userPayload.uid).first();
+        return jsonResponse({
+          data: {
+            order: result.order,
+            payment: null,
+            wallet_balance: userRow?.balance ?? 0
+          }
+        }, 201, headers);
+      }
 
       const bank = await getBankSettings(env.DB, env);
       const qrUrl = buildVietQrUrl(bank, plan.sell_price, orderCode);
@@ -761,7 +790,7 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
            updated_at = excluded.updated_at`
       ).bind(gInfo.sub, gInfo.email, gInfo.name || gInfo.email, gInfo.picture || "", now).run();
 
-      const user = await env.DB.prepare("SELECT id, google_sub, email, name, avatar_url FROM users WHERE google_sub = ?").bind(gInfo.sub).first();
+      const user = await env.DB.prepare("SELECT id, google_sub, email, name, avatar_url, balance FROM users WHERE google_sub = ?").bind(gInfo.sub).first();
       const secret = env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD;
       const token = await signUserToken(user, secret);
       return jsonResponse({ data: { token, user } }, 200, headers);

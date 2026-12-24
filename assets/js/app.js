@@ -131,25 +131,23 @@ function renderAuthArea() {
   if (!area) return;
 
   if (state.user) {
+    const balText = formatVnd(state.user.balance || 0);
     area.innerHTML = `
-      <div class="user-pill">
+      <div class="user-pill" style="cursor:pointer;" id="user-pill-btn" title="Xem Ví & Lịch sử tài khoản">
         ${state.user.avatar_url ? `<img src="${escapeHtml(state.user.avatar_url)}" alt="avatar">` : ""}
         <span>${escapeHtml(state.user.name)}</span>
-        <button type="button" id="google-logout-btn" style="background:none;border:none;color:var(--primary);cursor:pointer;font-weight:700;" title="Đăng xuất">✕</button>
+        <strong style="color:var(--primary);">• ${escapeHtml(balText)}</strong>
       </div>
     `;
-    $("#google-logout-btn").addEventListener("click", () => {
-      localStorage.removeItem(USER_TOKEN_KEY);
-      localStorage.removeItem(USER_INFO_KEY);
-      state.user = null;
-      $("#my-orders-panel").style.display = "none";
-      $("#my-topups-panel").style.display = "none";
-      renderAuthArea();
+    $("#user-pill-btn").addEventListener("click", () => {
+      switchView("account");
+      refreshUserDashboard();
     });
     if (!$("#order-name").value) $("#order-name").value = state.user.name || "";
     if (!$("#topup-name").value) $("#topup-name").value = state.user.name || "";
-    loadMyOrders();
-    loadMyTopups();
+    $("#wallet-pay-group").style.display = "block";
+    $("#order-wallet-balance").textContent = balText;
+    refreshUserDashboard();
     return;
   }
 
@@ -192,28 +190,56 @@ function renderAuthArea() {
   tryInitGoogle();
 }
 
+function logoutGoogleUser() {
+  localStorage.removeItem(USER_TOKEN_KEY);
+  localStorage.removeItem(USER_INFO_KEY);
+  state.user = null;
+  $("#my-orders-panel").style.display = "none";
+  $("#my-topups-panel").style.display = "none";
+  $("#wallet-pay-group").style.display = "none";
+  $("#pay-with-wallet").checked = false;
+  renderAuthArea();
+  if ($("#view-account").classList.contains("active")) {
+    switchView("home");
+  }
+}
+
+$("#acc-logout-btn")?.addEventListener("click", logoutGoogleUser);
+
+async function refreshUserDashboard() {
+  if (!state.user) return;
+  $("#acc-name").textContent = state.user.name || "Khách hàng";
+  $("#acc-email").textContent = state.user.email || "";
+  if (state.user.avatar_url) $("#acc-avatar").src = state.user.avatar_url;
+
+  await Promise.all([loadMyOrders(), loadMyTopups()]);
+}
+
 async function loadMyOrders() {
   if (!state.user) return;
   try {
     const data = await apiFetch("/api/public/my-orders");
     const panel = $("#my-orders-panel");
     const list = $("#my-orders-list");
+    const accList = $("#acc-orders-list");
     panel.style.display = "block";
     const orders = data.orders || [];
-    list.innerHTML = orders.length
+    const html = orders.length
       ? orders.map(o => `
         <div style="border:1.5px solid var(--pink-pastel);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>
-            <strong>${escapeHtml(o.order_code)}</strong> — ${escapeHtml(o.plan_title)}<br>
-            <small style="color:var(--text-muted);">${escapeHtml(o.udid)}</small>
+            <strong>${escapeHtml(o.order_code)}</strong> — ${escapeHtml(o.plan_title)} (${formatVnd(o.sell_price)})<br>
+            <small style="color:var(--text-muted);">${escapeHtml(o.udid)} • ${escapeHtml(formatDateTime(o.created_at))}</small>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             ${statusLabel(o.fulfillment_status)}
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAndRenderOrder('${escapeHtml(o.order_code)}', true)">Xem</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('order');fetchAndRenderOrder('${escapeHtml(o.order_code)}', true)">Xem</button>
           </div>
         </div>
       `).join("")
       : `<p style="font-size:0.9rem;color:var(--text-muted);">Bạn chưa có đơn hàng nào dưới tài khoản này.</p>`;
+    list.innerHTML = html;
+    if (accList) accList.innerHTML = html;
   } catch {
     // Token expired or invalid
   }
@@ -393,7 +419,8 @@ $("#order-form").addEventListener("submit", async (e) => {
       udid: $("#order-udid").value.trim().toUpperCase(),
       contact_name: $("#order-name").value.trim(),
       contact_channel: $("#order-channel").value,
-      contact_value: $("#order-contact").value.trim()
+      contact_value: $("#order-contact").value.trim(),
+      pay_with_wallet: Boolean($("#pay-with-wallet")?.checked)
     };
 
     const data = await apiFetch("/api/public/orders", {
@@ -403,8 +430,18 @@ $("#order-form").addEventListener("submit", async (e) => {
 
     $("#lookup-code").value = data.order.order_code;
     renderOrderStatus(data.order, data.payment);
-    startPaymentPolling(data.order.order_code);
-    if (state.user) loadMyOrders();
+    if (data.order.payment_status === "pending_payment") {
+      startPaymentPolling(data.order.order_code);
+    }
+    if (state.user) {
+      if (data.wallet_balance !== undefined) {
+        state.user.balance = data.wallet_balance;
+        localStorage.setItem(USER_INFO_KEY, JSON.stringify(state.user));
+        renderAuthArea();
+      } else {
+        refreshUserDashboard();
+      }
+    }
     alertBox.innerHTML = `<div class="alert alert-success">Tạo đơn thành công! Mã đơn của bạn là <strong>${escapeHtml(data.order.order_code)}</strong>.</div>`;
   } catch (err) {
     alertBox.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
@@ -647,33 +684,47 @@ async function loadMyTopups() {
   if (!state.user) return;
   try {
     const data = await apiFetch("/api/public/my-topups");
+    const bal = Number(data.balance || 0);
+    state.user.balance = bal;
+    localStorage.setItem(USER_INFO_KEY, JSON.stringify(state.user));
+
     const panel = $("#my-topups-panel");
     const list = $("#my-topups-list");
+    const accList = $("#acc-topups-list");
     panel.style.display = "block";
-    $("#my-balance").textContent = formatVnd(data.balance || 0);
+    $("#my-balance").textContent = formatVnd(bal);
+    if ($("#acc-balance")) $("#acc-balance").textContent = formatVnd(bal);
+    if ($("#order-wallet-balance")) $("#order-wallet-balance").textContent = formatVnd(bal);
+    const pillStrong = $("#user-pill-btn strong");
+    if (pillStrong) pillStrong.textContent = "• " + formatVnd(bal);
+
     const items = data.topups || [];
-    list.innerHTML = items.length
+    const html = items.length
       ? items.map(t => `
         <div style="border:1.5px solid var(--pink-pastel);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>
             <strong>${escapeHtml(t.topup_code)}</strong> — ${formatVnd(t.amount)}<br>
-            <small style="color:var(--text-muted);">${escapeHtml(formatDateTime(t.created_at))}</small>
+            <small style="color:var(--text-muted);">Tạo: ${escapeHtml(formatDateTime(t.created_at))}${t.paid_at ? ` • XN: ${escapeHtml(formatDateTime(t.paid_at))}` : ""}</small>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             ${statusLabel(t.status)}
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAndRenderTopup('${escapeHtml(t.topup_code)}')">Xem</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('topup');fetchAndRenderTopup('${escapeHtml(t.topup_code)}')">Xem</button>
           </div>
         </div>
       `).join("")
       : `<p style="font-size:0.9rem;color:var(--text-muted);">Chưa có lịch sử nạp tiền.</p>`;
+    list.innerHTML = html;
+    if (accList) accList.innerHTML = html;
   } catch {}
 }
+
+window.switchView = switchView;
 
 // -------------------- Init --------------------
 
 async function initApp() {
   const hashView = location.hash.replace("#", "");
-  if (["home", "products", "downloads", "topup", "order", "support"].includes(hashView)) {
+  if (["home", "products", "downloads", "topup", "order", "account", "support"].includes(hashView)) {
     switchView(hashView);
   }
   checkUrlUdidParams();
