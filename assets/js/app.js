@@ -101,6 +101,9 @@ function switchView(viewName) {
   });
 
   $("#nav-links").classList.remove("open");
+  if (viewName === "account") {
+    refreshUserDashboard();
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (location.hash !== `#${viewName}`) {
     history.replaceState(null, "", `#${viewName}`);
@@ -207,7 +210,14 @@ function logoutGoogleUser() {
 $("#acc-logout-btn")?.addEventListener("click", logoutGoogleUser);
 
 async function refreshUserDashboard() {
-  if (!state.user) return;
+  if (!state.user) {
+    $("#acc-name").textContent = "Chưa đăng nhập";
+    $("#acc-email").textContent = "Vui lòng bấm Đăng nhập Google ở góc trên để xem số dư ví và lịch sử nạp tiền.";
+    $("#acc-balance").textContent = "0 đ";
+    if ($("#acc-topups-list")) $("#acc-topups-list").innerHTML = `<p style="color:var(--text-muted);">Bạn cần đăng nhập Google để xem lịch sử nạp tiền.</p>`;
+    if ($("#acc-orders-list")) $("#acc-orders-list").innerHTML = `<p style="color:var(--text-muted);">Bạn cần đăng nhập Google để xem lịch sử đơn hàng.</p>`;
+    return;
+  }
   $("#acc-name").textContent = state.user.name || "Khách hàng";
   $("#acc-email").textContent = state.user.email || "";
   if (state.user.avatar_url) $("#acc-avatar").src = state.user.avatar_url;
