@@ -789,10 +789,65 @@ async function initApp() {
     renderAuthArea();
     renderPlans();
     renderFiles();
+    initMusicPlayer(cfg);
   } catch (err) {
     $("#featured-plans-grid").innerHTML = `<div class="card"><p>Không thể kết nối máy chủ: ${escapeHtml(err.message)}</p></div>`;
     $("#all-plans-grid").innerHTML = `<div class="card"><p>Không thể tải gói chứng chỉ.</p></div>`;
   }
+}
+
+function initMusicPlayer(cfg) {
+  const url = (cfg.music_url || "").trim();
+  if (!url) return;
+
+  const title = (cfg.music_title || "Nhạc nền vanhairr").trim();
+  const audio = $("#bg-music-player");
+  const pill = $("#music-floating-pill");
+  const toggleBtn = $("#music-toggle-btn");
+  const modal = $("#music-consent-modal");
+
+  audio.src = url;
+  $("#music-pill-title").textContent = title;
+  $("#music-consent-name").textContent = `Bài hát: ${title}`;
+  pill.classList.add("visible");
+
+  const updateBtn = () => {
+    toggleBtn.textContent = audio.paused ? "▶️" : "⏸️";
+  };
+
+  const playMusic = async () => {
+    try {
+      await audio.play();
+      updateBtn();
+    } catch {
+      updateBtn();
+    }
+  };
+
+  toggleBtn.addEventListener("click", () => {
+    if (audio.paused) playMusic();
+    else {
+      audio.pause();
+      updateBtn();
+    }
+  });
+
+  const savedConsent = sessionStorage.getItem("vanhairr_music_consent");
+  if (!savedConsent) {
+    modal.classList.add("open");
+  }
+
+  $("#music-accept-btn").addEventListener("click", () => {
+    sessionStorage.setItem("vanhairr_music_consent", "yes");
+    modal.classList.remove("open");
+    playMusic();
+  });
+
+  $("#music-decline-btn").addEventListener("click", () => {
+    sessionStorage.setItem("vanhairr_music_consent", "no");
+    modal.classList.remove("open");
+    updateBtn();
+  });
 }
 
 initApp();

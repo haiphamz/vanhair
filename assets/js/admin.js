@@ -363,6 +363,8 @@ async function loadSettings() {
   $("#set-bank-account").value = s.bank_account || "";
   $("#set-bank-name").value = s.bank_account_name || "";
   $("#set-google-client-id").value = s.google_client_id || "";
+  $("#set-music-url").value = s.music_url || "";
+  $("#set-music-title").value = s.music_title || "";
   $("#set-hero-title").value = s.hero_title || "";
   $("#set-hero-subtitle").value = s.hero_subtitle || "";
   $("#set-zalo").value = s.contact_zalo || "";
@@ -388,6 +390,8 @@ $("#settings-form").addEventListener("submit", async (e) => {
         bank_account: $("#set-bank-account").value.trim(),
         bank_account_name: $("#set-bank-name").value.trim().toUpperCase(),
         google_client_id: $("#set-google-client-id").value.trim(),
+        music_url: $("#set-music-url").value.trim(),
+        music_title: $("#set-music-title").value.trim(),
         hero_title: $("#set-hero-title").value,
         hero_subtitle: $("#set-hero-subtitle").value,
         contact_zalo: $("#set-zalo").value,

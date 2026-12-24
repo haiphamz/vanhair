@@ -188,6 +188,8 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 INSERT OR IGNORE INTO site_settings (key, value) VALUES
   ('shop_name', 'vanhairr'),
   ('google_client_id', ''),
+  ('music_url', ''),
+  ('music_title', 'Nhạc nền vanhairr'),
   ('bank_bin', '970422'),
   ('bank_account', ''),
   ('bank_account_name', 'VANHAIRR'),

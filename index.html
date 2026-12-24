@@ -474,6 +474,26 @@
   </div>
 </div>
 
+<!-- Modal hỏi bật nhạc nền -->
+<div class="modal-backdrop" id="music-consent-modal">
+  <div class="modal-card" style="max-width:400px;text-align:center;">
+    <div style="font-size:2.4rem;margin-bottom:8px;">🎵</div>
+    <h3 style="margin-bottom:8px;">Nghe nhạc nền khi lướt web?</h3>
+    <p id="music-consent-name" style="color:var(--text-muted);margin-bottom:20px;">Nhạc nền thư giãn tại vanhairr</p>
+    <div style="display:flex;gap:10px;justify-content:center;">
+      <button type="button" class="btn btn-secondary btn-sm" id="music-decline-btn">Không, cảm ơn</button>
+      <button type="button" class="btn btn-primary btn-sm" id="music-accept-btn">Đồng ý & Bật nhạc</button>
+    </div>
+  </div>
+</div>
+
+<!-- Trình phát nhạc mini góc dưới -->
+<div class="music-floating-pill" id="music-floating-pill">
+  <button type="button" class="music-toggle-btn" id="music-toggle-btn" aria-label="Bật/tắt nhạc">▶️</button>
+  <span class="music-title-text" id="music-pill-title">Nhạc nền</span>
+</div>
+<audio id="bg-music-player" loop preload="none"></audio>
+
 <footer class="site-footer">
   <div class="container footer-inner">
     <div style="display:flex;align-items:center;gap:12px;">

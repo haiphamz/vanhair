@@ -767,6 +767,48 @@ details.faq-item p {
   font-size: 0.9rem;
 }
 
+/* Music Player & Consent */
+.music-floating-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 90;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 2px solid var(--pink-pastel);
+  border-radius: var(--radius-pill);
+  padding: 8px 14px;
+  box-shadow: var(--shadow-md);
+  max-width: 260px;
+}
+
+.music-floating-pill.visible {
+  display: flex;
+}
+
+.music-toggle-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.music-title-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .hero-card {

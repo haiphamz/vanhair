@@ -219,6 +219,35 @@ export async function verifyUserToken(token, secret) {
   }
 }
 
+function sanitizeReturnUrl(rawUrl, fallbackOrigin) {
+  const fallback = `${fallbackOrigin || "https://haiphamz.github.io"}/vanhair/`;
+  if (!rawUrl) return fallback;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return fallback;
+    const host = parsed.hostname.toLowerCase();
+    const allowed =
+      host === "haiphamz.github.io" ||
+      host === "vanhairr.pages.dev" ||
+      host.endsWith(".vanhairr.pages.dev") ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.endsWith(".workers.dev");
+    return allowed ? parsed.toString() : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function extractPlistValue(xml, key) {
   const re = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`, "i");
   const m = xml.match(re);
@@ -454,6 +483,8 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
         data: {
           shop_name: settings.shop_name || "vanhairr",
           google_client_id: settings.google_client_id || env.GOOGLE_CLIENT_ID || "",
+          music_url: settings.music_url || "",
+          music_title: settings.music_title || "Nhạc nền vanhairr",
           hero_title: settings.hero_title || "",
           hero_subtitle: settings.hero_subtitle || "",
           contact_zalo: settings.contact_zalo || "",
@@ -822,13 +853,13 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
     // Automatic iPhone UDID (.mobileconfig)
     if (req.method === "GET" && pathname === "/api/public/udid/profile") {
       const token = (url.searchParams.get("token") || crypto.randomUUID().replace(/-/g, "")).slice(0, 64);
-      const returnUrl = url.searchParams.get("return_url") || "https://vanhairr.pages.dev";
+      const returnUrl = sanitizeReturnUrl(url.searchParams.get("return_url"), url.origin);
       await env.DB.prepare(
         "INSERT OR REPLACE INTO udid_sessions (token, udid, device_product, ios_version, created_at) VALUES (?, '', '', '', ?)"
       ).bind(token, Math.floor(Date.now() / 1000)).run();
 
       const callbackUrl = `${url.origin}/api/public/udid/callback?token=${encodeURIComponent(token)}&return_url=${encodeURIComponent(returnUrl)}`;
-      const xmlSafeCallback = callbackUrl.replace(/&/g, "&amp;");
+      const xmlSafeCallback = escapeXml(callbackUrl);
       const profileXml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -873,7 +904,7 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
 
     if (req.method === "POST" && pathname === "/api/public/udid/callback") {
       const token = (url.searchParams.get("token") || "").slice(0, 64);
-      const returnUrl = url.searchParams.get("return_url") || "https://vanhairr.pages.dev";
+      const returnUrl = sanitizeReturnUrl(url.searchParams.get("return_url"), url.origin);
       const rawText = await req.text();
       const udid = normalizeUdid(extractPlistValue(rawText, "UDID"));
       const product = extractPlistValue(rawText, "PRODUCT");
