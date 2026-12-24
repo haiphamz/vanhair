@@ -19,6 +19,20 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
+// -------------------- Theme (Light / Dark) --------------------
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  const btn = $("#theme-toggle-btn");
+  if (btn) btn.textContent = theme === "dark" ? "☀️" : "🌙";
+}
+
+applyTheme(localStorage.getItem("vanhairr_theme") || "light");
+$("#theme-toggle-btn")?.addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  localStorage.setItem("vanhairr_theme", next);
+  applyTheme(next);
+});
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")

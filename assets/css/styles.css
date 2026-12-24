@@ -7,6 +7,9 @@
   --text: #3D2630;
   --text-muted: #755864;
   --card: #FFFFFF;
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --hero-gradient: linear-gradient(135deg, #FFFFFF 0%, #FFE8EF 100%);
+  --featured-gradient: linear-gradient(180deg, #FFFFFF 0%, #FFF7F9 100%);
   --success: #1F8A5B;
   --success-bg: #E8F8F0;
   --warning: #B4690E;
@@ -19,6 +22,28 @@
   --radius-md: 20px;
   --radius-lg: 28px;
   --radius-pill: 999px;
+}
+
+[data-theme="dark"] {
+  --bg: #120E14;
+  --pink-pastel: #422635;
+  --pink-light: #2A1923;
+  --primary: #E85D8A;
+  --primary-hover: #FF75A0;
+  --text: #F7ECF0;
+  --text-muted: #C2A9B4;
+  --card: #1D151D;
+  --header-bg: rgba(29, 21, 29, 0.92);
+  --hero-gradient: linear-gradient(135deg, #1D151D 0%, #2B1A26 100%);
+  --featured-gradient: linear-gradient(180deg, #1D151D 0%, #261822 100%);
+  --success: #4CD995;
+  --success-bg: #142B20;
+  --warning: #F5B041;
+  --warning-bg: #2D2112;
+  --danger: #EC7063;
+  --danger-bg: #2F171A;
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.50);
 }
 
 * {
@@ -76,7 +101,7 @@ button, input, select, textarea {
   max-width: 1120px;
   margin: 12px auto 0;
   width: calc(100% - 24px);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--header-bg);
   backdrop-filter: blur(12px);
   border: 2px solid var(--pink-pastel);
   border-radius: var(--radius-pill);
@@ -182,6 +207,17 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.theme-toggle-btn {
+  background: var(--pink-light);
+  border: 1.5px solid var(--pink-pastel);
+  color: var(--text);
+  border-radius: var(--radius-pill);
+  padding: 6px 11px;
+  font-size: 1rem;
+  cursor: pointer;
+  line-height: 1;
 }
 
 .mobile-menu-btn {
@@ -297,7 +333,7 @@ button, input, select, textarea {
 }
 
 .hero-card {
-  background: linear-gradient(135deg, #FFFFFF 0%, #FFE8EF 100%);
+  background: var(--hero-gradient);
   border: 2px solid var(--pink-pastel);
   border-radius: var(--radius-lg);
   padding: 44px;
@@ -458,7 +494,7 @@ button, input, select, textarea {
 
 .plan-card.featured {
   border-color: var(--primary);
-  background: linear-gradient(180deg, #FFFFFF 0%, #FFF7F9 100%);
+  background: var(--featured-gradient);
 }
 
 .plan-badge {
@@ -767,7 +803,18 @@ details.faq-item p {
     width: 100%;
     text-align: center;
   }
-  .mobile-menu-btn {
+  .theme-toggle-btn {
+  background: var(--pink-light);
+  border: 1.5px solid var(--pink-pastel);
+  color: var(--text);
+  border-radius: var(--radius-pill);
+  padding: 6px 11px;
+  font-size: 1rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.mobile-menu-btn {
     display: inline-block;
   }
   .grid-2, .grid-3, .grid-4 {
