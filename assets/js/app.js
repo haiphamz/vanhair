@@ -800,36 +800,81 @@ function initMusicPlayer(cfg) {
   const url = (cfg.music_url || "").trim();
   if (!url) return;
 
+  const isSoundCloud = /soundcloud\.com/i.test(url);
   const title = (cfg.music_title || "Nhạc nền vanhairr").trim();
   const audio = $("#bg-music-player");
+  const scIframe = $("#sc-music-iframe");
   const pill = $("#music-floating-pill");
   const toggleBtn = $("#music-toggle-btn");
   const modal = $("#music-consent-modal");
 
-  audio.src = url;
+  let scWidget = null;
+  let isPlaying = false;
+
   $("#music-pill-title").textContent = title;
   $("#music-consent-name").textContent = `Bài hát: ${title}`;
   pill.classList.add("visible");
 
   const updateBtn = () => {
-    toggleBtn.textContent = audio.paused ? "▶️" : "⏸️";
+    toggleBtn.textContent = isPlaying ? "⏸️" : "▶️";
   };
 
+  if (isSoundCloud) {
+    const embedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23B83260&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false`;
+    scIframe.src = embedUrl;
+    const attachWidget = () => {
+      if (!window.SC?.Widget) {
+        setTimeout(attachWidget, 250);
+        return;
+      }
+      scWidget = window.SC.Widget(scIframe);
+      scWidget.bind(window.SC.Widget.Events.PLAY, () => { isPlaying = true; updateBtn(); });
+      scWidget.bind(window.SC.Widget.Events.PAUSE, () => { isPlaying = false; updateBtn(); });
+      scWidget.bind(window.SC.Widget.Events.FINISH, () => { scWidget.seekTo(0); scWidget.play(); });
+    };
+    attachWidget();
+  } else {
+    audio.src = url;
+    audio.addEventListener("play", () => { isPlaying = true; updateBtn(); });
+    audio.addEventListener("pause", () => { isPlaying = false; updateBtn(); });
+  }
+
   const playMusic = async () => {
-    try {
-      await audio.play();
-      updateBtn();
-    } catch {
-      updateBtn();
+    if (isSoundCloud) {
+      if (scWidget) {
+        scWidget.play();
+        isPlaying = true;
+        updateBtn();
+      } else {
+        scIframe.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23B83260&auto_play=true&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false`;
+        isPlaying = true;
+        updateBtn();
+      }
+    } else {
+      try {
+        await audio.play();
+        isPlaying = true;
+        updateBtn();
+      } catch {
+        isPlaying = false;
+        updateBtn();
+      }
     }
+  };
+
+  const pauseMusic = () => {
+    if (isSoundCloud && scWidget) {
+      scWidget.pause();
+    } else if (!isSoundCloud) {
+      audio.pause();
+    }
+    isPlaying = false;
+    updateBtn();
   };
 
   toggleBtn.addEventListener("click", () => {
-    if (audio.paused) playMusic();
-    else {
-      audio.pause();
-      updateBtn();
-    }
+    if (!isPlaying) playMusic();
+    else pauseMusic();
   });
 
   const savedConsent = sessionStorage.getItem("vanhairr_music_consent");
