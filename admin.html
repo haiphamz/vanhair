@@ -61,6 +61,7 @@
     <button class="tab-btn active" data-tab="overview">Tổng quan</button>
     <button class="tab-btn" data-tab="orders">Đơn hàng</button>
     <button class="tab-btn" data-tab="plans">Sản phẩm & Giá</button>
+    <button class="tab-btn" data-tab="topups">Nạp nhanh</button>
     <button class="tab-btn" data-tab="files">Quản lý Tải file</button>
     <button class="tab-btn" data-tab="customers">Khách hàng</button>
     <button class="tab-btn" data-tab="reviews">Đánh giá</button>
@@ -134,6 +135,36 @@
           </tr>
         </thead>
         <tbody id="plans-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- NẠP NHANH -->
+  <section id="tab-topups" class="tab-panel">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+      <input class="form-control" id="topup-search" placeholder="Tìm mã NAP, tên, SĐT..." style="max-width:280px;">
+      <select class="form-control" id="topup-filter" style="max-width:200px;">
+        <option value="">Tất cả trạng thái</option>
+        <option value="pending">Chờ thanh toán</option>
+        <option value="completed">Đã xác nhận</option>
+        <option value="cancelled">Đã huỷ</option>
+      </select>
+      <button class="btn btn-primary btn-sm" id="reload-topups-btn">Tải lại</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã nạp</th>
+            <th>Khách hàng</th>
+            <th>Số tiền</th>
+            <th>Thời gian tạo</th>
+            <th>Xác nhận lúc</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="topups-tbody"></tbody>
       </table>
     </div>
   </section>

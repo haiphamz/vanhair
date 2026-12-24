@@ -92,6 +92,7 @@ $$("#admin-tabs .tab-btn").forEach(btn => {
     if (btn.dataset.tab === "overview") loadOverview();
     if (btn.dataset.tab === "orders") loadOrders();
     if (btn.dataset.tab === "plans") loadPlans();
+    if (btn.dataset.tab === "topups") loadTopups();
     if (btn.dataset.tab === "files") loadFiles();
     if (btn.dataset.tab === "customers") loadCustomers();
     if (btn.dataset.tab === "reviews") loadReviews();
@@ -211,6 +212,44 @@ window.savePlan = async (id) => {
   };
   await adminFetch(`/api/admin/plans/${id}`, { method: "PUT", body: JSON.stringify(body) });
   $("#plans-alert").innerHTML = `<div class="alert alert-success">Đã lưu gói #${id}</div>`;
+};
+
+// -------------------- Topups --------------------
+async function loadTopups() {
+  const q = encodeURIComponent($("#topup-search").value.trim());
+  const status = encodeURIComponent($("#topup-filter").value);
+  const data = await adminFetch(`/api/admin/topups?q=${q}&status=${status}`);
+  const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "-";
+  $("#topups-tbody").innerHTML = (data.topups || []).map(t => `
+    <tr>
+      <td><strong>${esc(t.topup_code)}</strong>${t.note ? `<br><small>${esc(t.note)}</small>` : ""}</td>
+      <td>${esc(t.contact_name)}<br><small>${esc(t.contact_channel)}: ${esc(t.contact_value)}</small></td>
+      <td><strong>${formatVnd(t.amount)}</strong></td>
+      <td><small>${esc(fmtTime(t.created_at))}</small></td>
+      <td><small>${esc(fmtTime(t.paid_at))}</small></td>
+      <td><span class="status-badge ${t.status === "completed" ? "status-completed" : (t.status === "cancelled" ? "status-cancelled" : "status-pending")}">${esc(t.status)}</span></td>
+      <td style="white-space:nowrap;">
+        ${t.status === "pending" ? `
+          <button class="btn btn-primary btn-sm" onclick="confirmAdminTopup('${esc(t.topup_code)}')">Xác nhận</button>
+          <button class="btn btn-secondary btn-sm" onclick="cancelAdminTopup('${esc(t.topup_code)}')">Huỷ</button>
+        ` : "-"}
+      </td>
+    </tr>
+  `).join("") || `<tr><td colspan="7">Chưa có giao dịch nạp nhanh nào.</td></tr>`;
+}
+
+$("#reload-topups-btn")?.addEventListener("click", loadTopups);
+
+window.confirmAdminTopup = async (code) => {
+  if (!confirm(`Xác nhận đã nhận tiền cho mã nạp ${code}?`)) return;
+  await adminFetch(`/api/admin/topups/${code}/confirm`, { method: "POST" });
+  loadTopups();
+};
+
+window.cancelAdminTopup = async (code) => {
+  if (!confirm(`Huỷ mã nạp ${code}?`)) return;
+  await adminFetch(`/api/admin/topups/${code}/cancel`, { method: "POST" });
+  loadTopups();
 };
 
 // -------------------- Files --------------------

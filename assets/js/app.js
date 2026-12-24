@@ -31,6 +31,15 @@ function formatVnd(amount) {
   return new Intl.NumberFormat("vi-VN").format(Number(amount || 0)) + " đ";
 }
 
+function formatDateTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  } catch {
+    return iso;
+  }
+}
+
 function statusLabel(status) {
   const map = {
     pending_payment: ["Chờ thanh toán", "status-pending"],
@@ -120,10 +129,13 @@ function renderAuthArea() {
       localStorage.removeItem(USER_INFO_KEY);
       state.user = null;
       $("#my-orders-panel").style.display = "none";
+      $("#my-topups-panel").style.display = "none";
       renderAuthArea();
     });
     if (!$("#order-name").value) $("#order-name").value = state.user.name || "";
+    if (!$("#topup-name").value) $("#topup-name").value = state.user.name || "";
     loadMyOrders();
+    loadMyTopups();
     return;
   }
 
@@ -521,11 +533,133 @@ window.requestOrderWarranty = async (orderCode) => {
   }
 };
 
+// -------------------- Quick Topup ("Nạp nhanh") --------------------
+
+$$(".topup-preset").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $("#topup-amount").value = btn.dataset.amount;
+  });
+});
+
+$("#topup-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = $("#topup-form-alert");
+  const btn = $("#topup-submit-btn");
+  alertBox.innerHTML = "";
+  btn.disabled = true;
+  btn.textContent = "Đang tạo mã nạp...";
+  try {
+    const data = await apiFetch("/api/public/topups", {
+      method: "POST",
+      body: JSON.stringify({
+        amount: Number($("#topup-amount").value),
+        contact_name: $("#topup-name").value.trim(),
+        contact_channel: $("#topup-channel").value,
+        contact_value: $("#topup-contact").value.trim(),
+        note: $("#topup-note").value.trim()
+      })
+    });
+    $("#topup-lookup-code").value = data.topup.topup_code;
+    renderTopupStatus(data.topup, data.payment);
+    if (state.user) loadMyTopups();
+    alertBox.innerHTML = `<div class="alert alert-success">Đã tạo mã nạp <strong>${escapeHtml(data.topup.topup_code)}</strong>! Vui lòng chuyển khoản đúng nội dung để hệ thống ghi nhận.</div>`;
+  } catch (err) {
+    alertBox.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tạo mã nạp & Lấy QR";
+  }
+});
+
+$("#topup-lookup-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("#topup-lookup-code").value.trim().toUpperCase();
+  if (!code) return;
+  await fetchAndRenderTopup(code);
+});
+
+async function fetchAndRenderTopup(code) {
+  const panel = $("#topup-status-panel");
+  panel.innerHTML = `<div class="alert alert-info">Đang tải thông tin mã nạp <strong>${escapeHtml(code)}</strong>...</div>`;
+  try {
+    const data = await apiFetch(`/api/public/topups/${encodeURIComponent(code)}`);
+    renderTopupStatus(data.topup, data.payment);
+  } catch (err) {
+    panel.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+}
+window.fetchAndRenderTopup = fetchAndRenderTopup;
+
+function renderTopupStatus(topup, payment) {
+  const panel = $("#topup-status-panel");
+  let qrHtml = "";
+  if (topup.status === "pending" && payment) {
+    qrHtml = `
+      <div class="qr-box">
+        <p style="font-weight:700;color:var(--primary);margin-bottom:8px;">Quét mã VietQR để nạp tiền</p>
+        ${payment.qr_url ? `<img src="${escapeHtml(payment.qr_url)}" alt="QR nạp tiền">` : `<p class="alert alert-warning">Admin chưa cấu hình tài khoản ngân hàng.</p>`}
+        <div style="text-align:left;background:#fff;padding:12px;border-radius:12px;font-size:0.9rem;">
+          <div><strong>Ngân hàng (BIN):</strong> ${escapeHtml(payment.bank_bin)}</div>
+          <div><strong>Số tài khoản:</strong> ${escapeHtml(payment.bank_account)} (${escapeHtml(payment.bank_account_name)})</div>
+          <div><strong>Số tiền:</strong> <span style="color:var(--primary);font-weight:700;">${formatVnd(payment.amount)}</span></div>
+          <div><strong>Nội dung CK:</strong> <code style="font-weight:700;font-size:1rem;">${escapeHtml(payment.transfer_content)}</code></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" style="margin-top:12px;" onclick="fetchAndRenderTopup('${escapeHtml(topup.topup_code)}')">
+          Tôi đã chuyển khoản — Kiểm tra ngay
+        </button>
+      </div>
+    `;
+  }
+
+  panel.innerHTML = `
+    <div style="border:1.5px solid var(--pink-pastel);border-radius:16px;padding:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:1.1rem;">Mã nạp #${escapeHtml(topup.topup_code)}</strong>
+        <div>${statusLabel(topup.status)}</div>
+      </div>
+      <div style="font-size:0.92rem;color:var(--text-muted);display:grid;gap:4px;">
+        <div><strong>Số tiền:</strong> <span style="color:var(--primary);font-weight:700;">${formatVnd(topup.amount)}</span></div>
+        <div><strong>Người nạp:</strong> ${escapeHtml(topup.contact_name)}</div>
+        <div><strong>Thời gian tạo:</strong> ${escapeHtml(formatDateTime(topup.created_at))}</div>
+        ${topup.paid_at ? `<div><strong>Thời gian xác nhận:</strong> ${escapeHtml(formatDateTime(topup.paid_at))}</div>` : ""}
+        ${topup.note ? `<div><strong>Ghi chú:</strong> ${escapeHtml(topup.note)}</div>` : ""}
+      </div>
+      ${qrHtml}
+    </div>
+  `;
+}
+
+async function loadMyTopups() {
+  if (!state.user) return;
+  try {
+    const data = await apiFetch("/api/public/my-topups");
+    const panel = $("#my-topups-panel");
+    const list = $("#my-topups-list");
+    panel.style.display = "block";
+    $("#my-balance").textContent = formatVnd(data.balance || 0);
+    const items = data.topups || [];
+    list.innerHTML = items.length
+      ? items.map(t => `
+        <div style="border:1.5px solid var(--pink-pastel);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong>${escapeHtml(t.topup_code)}</strong> — ${formatVnd(t.amount)}<br>
+            <small style="color:var(--text-muted);">${escapeHtml(formatDateTime(t.created_at))}</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${statusLabel(t.status)}
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAndRenderTopup('${escapeHtml(t.topup_code)}')">Xem</button>
+          </div>
+        </div>
+      `).join("")
+      : `<p style="font-size:0.9rem;color:var(--text-muted);">Chưa có lịch sử nạp tiền.</p>`;
+  } catch {}
+}
+
 // -------------------- Init --------------------
 
 async function initApp() {
   const hashView = location.hash.replace("#", "");
-  if (["home", "products", "downloads", "order", "support"].includes(hashView)) {
+  if (["home", "products", "downloads", "topup", "order", "support"].includes(hashView)) {
     switchView(hashView);
   }
   checkUrlUdidParams();

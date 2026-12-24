@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL,
   name TEXT NOT NULL,
   avatar_url TEXT DEFAULT '',
+  balance INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -140,7 +141,28 @@ CREATE TABLE IF NOT EXISTS files (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
--- 9. Phiên lấy UDID tự động qua mobileconfig
+-- 9. Nạp nhanh (lưu mã nạp, số tiền, thời gian nạp để hỗ trợ & đối soát)
+CREATE TABLE IF NOT EXISTS topups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  topup_code TEXT NOT NULL UNIQUE,
+  user_id INTEGER,
+  contact_name TEXT NOT NULL,
+  contact_channel TEXT NOT NULL,
+  contact_value TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'completed', 'cancelled')),
+  note TEXT DEFAULT '',
+  paid_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_topups_user_id ON topups(user_id);
+CREATE INDEX IF NOT EXISTS idx_topups_status ON topups(status);
+CREATE INDEX IF NOT EXISTS idx_topups_created_at ON topups(created_at DESC);
+
+-- 10. Phiên lấy UDID tự động qua mobileconfig
 CREATE TABLE IF NOT EXISTS udid_sessions (
   token TEXT PRIMARY KEY,
   udid TEXT DEFAULT '',

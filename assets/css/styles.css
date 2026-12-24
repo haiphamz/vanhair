@@ -178,6 +178,12 @@ button, input, select, textarea {
   background: var(--primary-hover);
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .mobile-menu-btn {
   display: none;
   background: var(--pink-light);

@@ -19,16 +19,19 @@
     <span id="brand-name">vanhairr</span>
   </a>
 
-  <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu">Menu ☰</button>
-
   <nav class="nav-links" id="nav-links">
     <button class="nav-link active" data-nav="home">Trang chủ</button>
     <button class="nav-link" data-nav="products">Sản phẩm</button>
     <button class="nav-link" data-nav="downloads">Tải file</button>
+    <button class="nav-link" data-nav="topup">Nạp nhanh</button>
     <button class="nav-link" data-nav="order">Đặt hàng & Tra cứu</button>
     <button class="nav-link" data-nav="support">Hỗ trợ</button>
-    <div id="google-auth-area"></div>
   </nav>
+
+  <div class="header-right">
+    <div id="google-auth-area"></div>
+    <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu">☰</button>
+  </div>
 </header>
 
 <main class="container">
@@ -175,6 +178,86 @@
       </div>
       <div class="grid-3" id="files-grid">
         <div class="card"><p>Đang tải danh sách file...</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TRANG NẠP NHANH ==================== -->
+  <section id="view-topup" class="view-section">
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-tag">Thanh toán & Nạp số dư</span>
+        <h2>Nạp nhanh qua VietQR</h2>
+        <p>Tạo mã nạp tiền để nhận mã số <code>NAPxxxxxx</code>, lưu thời gian & số tiền giúp hỗ trợ đối soát nhanh chóng.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>💳 Tạo lệnh nạp nhanh</h3>
+          <form id="topup-form" style="margin-top:14px;">
+            <div class="form-group">
+              <label class="form-label">Chọn nhanh số tiền</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <button type="button" class="filter-pill topup-preset" data-amount="50000">50.000 đ</button>
+                <button type="button" class="filter-pill topup-preset" data-amount="100000">100.000 đ</button>
+                <button type="button" class="filter-pill topup-preset" data-amount="200000">200.000 đ</button>
+                <button type="button" class="filter-pill topup-preset" data-amount="500000">500.000 đ</button>
+              </div>
+              <input class="form-control" id="topup-amount" type="number" min="10000" step="1000" value="100000" required>
+              <p class="form-hint">Tối thiểu 10.000 đ.</p>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="topup-name">Tên của bạn *</label>
+              <input class="form-control" id="topup-name" placeholder="VD: Minh Anh" required>
+            </div>
+
+            <div class="grid-2" style="gap:12px;">
+              <div class="form-group">
+                <label class="form-label" for="topup-channel">Kênh liên hệ *</label>
+                <select class="form-control" id="topup-channel">
+                  <option value="zalo">Zalo</option>
+                  <option value="telegram">Telegram</option>
+                  <option value="email">Email</option>
+                  <option value="phone">Số điện thoại</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="topup-contact">Thông tin liên hệ *</label>
+                <input class="form-control" id="topup-contact" placeholder="SĐT Zalo / @username" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="topup-note">Ghi chú (tuỳ chọn)</label>
+              <input class="form-control" id="topup-note" placeholder="VD: Nạp mua chứng chỉ iPhone">
+            </div>
+
+            <div id="topup-form-alert"></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;" id="topup-submit-btn">Tạo mã nạp & Lấy QR</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>🧾 Tra cứu & Thanh toán mã nạp</h3>
+          <p style="margin-bottom:14px;">Nhập mã nạp (VD: <code>NAP4X9K2</code>) để kiểm tra thời gian, số tiền và trạng thái.</p>
+
+          <form id="topup-lookup-form" style="display:flex;gap:10px;margin-bottom:18px;">
+            <input class="form-control" id="topup-lookup-code" placeholder="Nhập mã NAP..." style="text-transform:uppercase;" required>
+            <button type="submit" class="btn btn-primary btn-sm">Kiểm tra</button>
+          </form>
+
+          <div id="topup-status-panel">
+            <div class="alert alert-info">
+              Sau khi tạo lệnh nạp, mã QR VietQR, mã số nạp và thời gian tạo sẽ hiển thị tại đây để bạn lưu lại hoặc gửi cho hỗ trợ.
+            </div>
+          </div>
+
+          <div id="my-topups-panel" style="display:none;margin-top:20px;">
+            <h4 style="margin-bottom:8px;">💰 Số dư tài khoản: <span id="my-balance" style="color:var(--primary);">0 đ</span></h4>
+            <div id="my-topups-list"></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

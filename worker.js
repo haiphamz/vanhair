@@ -92,6 +92,62 @@ export function generateOrderCode() {
   return code;
 }
 
+export function generateTopupCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let code = "NAP";
+  for (let i = 0; i < 6; i++) {
+    code += chars[bytes[i] % chars.length];
+  }
+  return code;
+}
+
+export async function confirmTopup(db, topupCode, txInfo = {}) {
+  const topup = await db.prepare("SELECT * FROM topups WHERE topup_code = ?").bind(topupCode).first();
+  if (!topup) return { status: 404, code: "TOPUP_NOT_FOUND", message: "Không tìm thấy mã nạp" };
+  if (topup.status === "completed") return { status: 200, already_paid: true, topup };
+  if (topup.status === "cancelled") return { status: 422, code: "TOPUP_CANCELLED", message: "Giao dịch nạp đã bị huỷ" };
+
+  if (txInfo.amount !== undefined && Number(txInfo.amount) < Number(topup.amount)) {
+    return { status: 422, code: "UNDERPAID", message: "Số tiền chuyển khoản chưa đủ" };
+  }
+
+  if (txInfo.provider_tx_id) {
+    try {
+      await db.prepare(
+        "INSERT INTO payment_transactions (provider_tx_id, order_code, amount, gateway, raw_payload, verified) VALUES (?, ?, ?, ?, ?, 1)"
+      ).bind(
+        txInfo.provider_tx_id,
+        topupCode,
+        Number(txInfo.amount || topup.amount),
+        txInfo.gateway || "vietqr",
+        txInfo.raw_payload || null
+      ).run();
+    } catch {
+      return { status: 200, duplicate: true, topup };
+    }
+  }
+
+  const paidAt = nowIso();
+  const upd = await db.prepare(
+    "UPDATE topups SET status = 'completed', paid_at = ?, updated_at = ? WHERE topup_code = ? AND status = 'pending'"
+  ).bind(paidAt, paidAt, topupCode).run();
+
+  if (!upd?.meta?.changes) {
+    const latest = await db.prepare("SELECT * FROM topups WHERE topup_code = ?").bind(topupCode).first();
+    return { status: 200, already_paid: true, topup: latest };
+  }
+
+  if (topup.user_id) {
+    await db.prepare("UPDATE users SET balance = balance + ?, updated_at = ? WHERE id = ?")
+      .bind(Number(topup.amount), paidAt, topup.user_id).run();
+  }
+
+  const updated = await db.prepare("SELECT * FROM topups WHERE topup_code = ?").bind(topupCode).first();
+  return { status: 200, ok: true, topup: updated };
+}
+
 export function nowIso() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
@@ -680,13 +736,18 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       if (!idToken) return errorResponse(422, "MISSING_TOKEN", "Thiếu Google credential", undefined, headers);
 
       const gClientRow = await env.DB.prepare("SELECT value FROM site_settings WHERE key = 'google_client_id'").first();
-      const googleClientId = gClientRow?.value || env.GOOGLE_CLIENT_ID || "";
+      const googleClientId = String(gClientRow?.value || env.GOOGLE_CLIENT_ID || "").trim();
       if (!googleClientId) return errorResponse(500, "GOOGLE_NOT_CONFIGURED", "Admin chưa cấu hình Google Client ID", undefined, headers);
 
       const gRes = await fetchImpl(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
       const gInfo = await gRes.json().catch(() => null);
-      if (!gRes.ok || !gInfo || gInfo.aud !== googleClientId || gInfo.email_verified !== "true") {
-        return errorResponse(401, "INVALID_GOOGLE_TOKEN", "Xác thực tài khoản Google thất bại", undefined, headers);
+      const emailVerified = gInfo?.email_verified === true || gInfo?.email_verified === "true";
+      if (!gRes.ok || !gInfo || gInfo.aud !== googleClientId || !emailVerified) {
+        return errorResponse(401, "INVALID_GOOGLE_TOKEN", "Xác thực tài khoản Google thất bại", {
+          tokeninfo_ok: gRes.ok,
+          aud_match: gInfo?.aud === googleClientId,
+          email_verified: gInfo?.email_verified
+        }, headers);
       }
 
       const now = nowIso();
@@ -820,6 +881,104 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       return jsonResponse({ data: row || { udid: "" } }, 200, headers);
     }
 
+    // Quick Topup ("Nạp nhanh")
+    if (req.method === "POST" && pathname === "/api/public/topups") {
+      const allowed = await checkRateLimit(env.DB, `create_topup:${ip}`, 15, 60);
+      if (!allowed) return errorResponse(429, "RATE_LIMITED", "Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.", undefined, headers);
+
+      let body;
+      try { body = await req.json(); } catch { return errorResponse(400, "INVALID_JSON", "JSON không hợp lệ", undefined, headers); }
+
+      const amount = Math.round(Number(body.amount || 0));
+      const contactName = String(body.contact_name || "").trim();
+      const contactChannel = String(body.contact_channel || "zalo").toLowerCase().trim();
+      const contactValue = String(body.contact_value || "").trim();
+      const note = String(body.note || "").trim().slice(0, 200);
+
+      if (!Number.isInteger(amount) || amount < 10000 || amount > 50000000) {
+        return errorResponse(422, "VALIDATION_ERROR", "Số tiền nạp phải từ 10.000 đ đến 50.000.000 đ", undefined, headers);
+      }
+      if (!contactName || contactName.length > 80 || !contactValue || contactValue.length > 120 || !VALID_CHANNELS.has(contactChannel)) {
+        return errorResponse(422, "VALIDATION_ERROR", "Vui lòng nhập đầy đủ tên và thông tin liên hệ để hỗ trợ", undefined, headers);
+      }
+
+      const userAuth = req.headers.get("Authorization") || "";
+      const userTok = userAuth.startsWith("Bearer ") ? userAuth.slice(7).trim() : "";
+      const userPayload = userTok ? await verifyUserToken(userTok, env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD) : null;
+
+      const topupCode = generateTopupCode();
+      const now = nowIso();
+      await env.DB.prepare(
+        `INSERT INTO topups (topup_code, user_id, contact_name, contact_channel, contact_value, amount, status, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
+      ).bind(topupCode, userPayload?.uid || null, contactName, contactChannel, contactValue, amount, note, now, now).run();
+
+      const bank = await getBankSettings(env.DB, env);
+      return jsonResponse({
+        data: {
+          topup: {
+            topup_code: topupCode,
+            amount,
+            status: "pending",
+            contact_name: contactName,
+            note,
+            created_at: now
+          },
+          payment: {
+            amount,
+            transfer_content: topupCode,
+            qr_url: buildVietQrUrl(bank, amount, topupCode),
+            bank_bin: bank.bin,
+            bank_account: bank.account,
+            bank_account_name: bank.account_name
+          }
+        }
+      }, 201, headers);
+    }
+
+    const publicTopupMatch = pathname.match(/^\/api\/public\/topups\/(NAP[A-Z0-9]{6})$/i);
+    if (req.method === "GET" && publicTopupMatch) {
+      const topupCode = publicTopupMatch[1].toUpperCase();
+      const topup = await env.DB.prepare("SELECT * FROM topups WHERE topup_code = ?").bind(topupCode).first();
+      if (!topup) return errorResponse(404, "TOPUP_NOT_FOUND", "Không tìm thấy mã nạp", undefined, headers);
+
+      const bank = topup.status === "pending" ? await getBankSettings(env.DB, env) : null;
+      return jsonResponse({
+        data: {
+          topup: {
+            topup_code: topup.topup_code,
+            amount: topup.amount,
+            status: topup.status,
+            contact_name: topup.contact_name,
+            note: topup.note,
+            paid_at: topup.paid_at,
+            created_at: topup.created_at
+          },
+          payment: topup.status === "pending" ? {
+            amount: topup.amount,
+            transfer_content: topup.topup_code,
+            qr_url: buildVietQrUrl(bank, topup.amount, topup.topup_code),
+            bank_bin: bank.bin,
+            bank_account: bank.account,
+            bank_account_name: bank.account_name
+          } : null
+        }
+      }, 200, headers);
+    }
+
+    if (req.method === "GET" && pathname === "/api/public/my-topups") {
+      const auth = req.headers.get("Authorization") || "";
+      const tok = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const userPayload = await verifyUserToken(tok, env.USER_JWT_SECRET || env.ADMIN_JWT_SECRET || env.ADMIN_PASSWORD);
+      if (!userPayload) return errorResponse(401, "UNAUTHORIZED", "Vui lòng đăng nhập Google", undefined, headers);
+
+      const userRow = await env.DB.prepare("SELECT balance FROM users WHERE id = ?").bind(userPayload.uid).first();
+      const res = await env.DB.prepare(
+        "SELECT topup_code, amount, status, note, paid_at, created_at FROM topups WHERE user_id = ? ORDER BY created_at DESC LIMIT 50"
+      ).bind(userPayload.uid).all();
+      return jsonResponse({ data: { balance: userRow?.balance || 0, topups: res.results || [] } }, 200, headers);
+    }
+
     // ==================== WEBHOOK ROUTES ====================
 
     if (req.method === "POST" && pathname === "/api/webhooks/provider") {
@@ -900,13 +1059,27 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       const txId = String(payload.id || payload.tx_id || payload.referenceCode || "");
       const amount = Number(payload.transferAmount ?? payload.amount ?? 0);
       const content = String(payload.content || payload.description || payload.order_code || "").toUpperCase();
-      const match = content.match(/VH[A-Z0-9]{6}/);
+      const orderMatch = content.match(/VH[A-Z0-9]{6}/);
+      const topupMatch = content.match(/NAP[A-Z0-9]{6}/);
 
-      if (!txId || !match) {
-        return jsonResponse({ data: { ok: true, ignored: true, reason: "No matching order_code or txId" } }, 200, headers);
+      if (!txId || (!orderMatch && !topupMatch)) {
+        return jsonResponse({ data: { ok: true, ignored: true, reason: "No matching code or txId" } }, 200, headers);
       }
 
-      const result = await confirmAndFulfillOrder(env.DB, env, match[0], {
+      if (topupMatch) {
+        const tRes = await confirmTopup(env.DB, topupMatch[0], {
+          provider_tx_id: txId,
+          amount,
+          gateway: payload.gateway || "bank_transfer",
+          raw_payload: rawBody
+        });
+        if (tRes.status !== 200) {
+          return errorResponse(tRes.status, tRes.code, tRes.message, undefined, headers);
+        }
+        return jsonResponse({ data: { ok: true, duplicate: Boolean(tRes.duplicate || tRes.already_paid), topup_code: topupMatch[0] } }, 200, headers);
+      }
+
+      const result = await confirmAndFulfillOrder(env.DB, env, orderMatch[0], {
         provider_tx_id: txId,
         amount,
         gateway: payload.gateway || "bank_transfer",
@@ -916,7 +1089,7 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       if (result.status !== 200) {
         return errorResponse(result.status, result.code, result.message, undefined, headers);
       }
-      return jsonResponse({ data: { ok: true, duplicate: Boolean(result.duplicate || result.already_paid), order_code: match[0] } }, 200, headers);
+      return jsonResponse({ data: { ok: true, duplicate: Boolean(result.duplicate || result.already_paid), order_code: orderMatch[0] } }, 200, headers);
     }
 
     // ==================== ADMIN LOGIN ====================
@@ -1251,6 +1424,45 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
       if (req.method === "DELETE" && fileMatch) {
         const id = Number(fileMatch[1]);
         await env.DB.prepare("DELETE FROM files WHERE id = ?").bind(id).run();
+        return jsonResponse({ data: { ok: true } }, 200, headers);
+      }
+
+      // Admin Topups Management
+      if (req.method === "GET" && pathname === "/api/admin/topups") {
+        const statusFilter = url.searchParams.get("status") || "";
+        const q = (url.searchParams.get("q") || "").trim();
+        let sql = "SELECT * FROM topups WHERE 1=1";
+        const binds = [];
+        if (statusFilter) {
+          sql += " AND status = ?";
+          binds.push(statusFilter);
+        }
+        if (q) {
+          sql += " AND (topup_code LIKE ? OR contact_name LIKE ? OR contact_value LIKE ?)";
+          const like = `%${q}%`;
+          binds.push(like, like, like);
+        }
+        sql += " ORDER BY created_at DESC LIMIT 100";
+        const res = await env.DB.prepare(sql).bind(...binds).all();
+        return jsonResponse({ data: { topups: res.results || [] } }, 200, headers);
+      }
+
+      const confirmTopupMatch = pathname.match(/^\/api\/admin\/topups\/(NAP[A-Z0-9]{6})\/confirm$/i);
+      if (req.method === "POST" && confirmTopupMatch) {
+        const code = confirmTopupMatch[1].toUpperCase();
+        const res = await confirmTopup(env.DB, code, {
+          provider_tx_id: `ADMIN-${code}-${Date.now()}`,
+          gateway: "admin_manual"
+        });
+        if (res.status !== 200) return errorResponse(res.status, res.code, res.message, undefined, headers);
+        return jsonResponse({ data: res }, 200, headers);
+      }
+
+      const cancelTopupMatch = pathname.match(/^\/api\/admin\/topups\/(NAP[A-Z0-9]{6})\/cancel$/i);
+      if (req.method === "POST" && cancelTopupMatch) {
+        const code = cancelTopupMatch[1].toUpperCase();
+        await env.DB.prepare("UPDATE topups SET status = 'cancelled', updated_at = ? WHERE topup_code = ? AND status = 'pending'")
+          .bind(nowIso(), code).run();
         return jsonResponse({ data: { ok: true } }, 200, headers);
       }
 
